@@ -695,11 +695,11 @@ class FireflyRepository(
             ?: return
         val chosenAccount = accounts.firstOrNull { it.id == chosenAccountId }
         val isCard = chosenAccount?.type == AccountType.CREDIT_CARD
-        val dueDay = if (isCard) {
+        val dueDay = if (chosenAccount != null && isCard) {
             BrazilianFormatters.calculateCardDueEpochDay(
                 purchaseEpochDay = item.parsedEpochDay,
-                closingDay = chosenAccount?.closingDay,
-                dueDay = chosenAccount?.dueDay
+                closingDay = chosenAccount.closingDay,
+                dueDay = chosenAccount.dueDay
             )
         } else {
             item.parsedEpochDay
