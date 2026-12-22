@@ -1,0 +1,36 @@
+﻿2026-12-22T19:16:19.7022047Z ##[group]Run if [ -f debug.keystore.base64 ]; then
+2026-12-22T19:16:19.7022494Z [36;1mif [ -f debug.keystore.base64 ]; then[0m
+2026-12-22T19:16:19.7022874Z [36;1m  base64 -d debug.keystore.base64 > debug.keystore[0m
+2026-12-22T19:16:19.7023278Z [36;1m  echo "Keystore restaurada de debug.keystore.base64"[0m
+2026-12-22T19:16:19.7023661Z [36;1melif [ ! -f debug.keystore ]; then[0m
+2026-12-22T19:16:19.7024051Z [36;1m  keytool -genkeypair -v -keystore debug.keystore \[0m
+2026-12-22T19:16:19.7024487Z [36;1m    -storepass android -alias androiddebugkey -keypass android \[0m
+2026-12-22T19:16:19.7024903Z [36;1m    -keyalg RSA -keysize 2048 -validity 10000 \[0m
+2026-12-22T19:16:19.7025247Z [36;1m    -dname "CN=Julius,O=Android,C=BR"[0m
+2026-12-22T19:16:19.7025558Z [36;1m  echo "Keystore gerada com keytool"[0m
+2026-12-22T19:16:19.7025834Z [36;1mfi[0m
+2026-12-22T19:16:19.7026029Z [36;1m[0m
+2026-12-22T19:16:19.7026272Z [36;1mif [ ! -f app/google-services.json ]; then[0m
+2026-12-22T19:16:19.7026790Z [36;1m  echo "::error::Arquivo app/google-services.json não encontrado no repositório."[0m
+2026-12-22T19:16:19.7027203Z [36;1m  exit 1[0m
+2026-12-22T19:16:19.7027410Z [36;1mfi[0m
+2026-12-22T19:16:19.7049774Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-22T19:16:19.7050111Z env:
+2026-12-22T19:16:19.7050417Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-22T19:16:19.7051062Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-22T19:16:19.7051577Z   MAVEN_ARGS: -ntp
+2026-12-22T19:16:19.7051925Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-22T19:16:19.7052381Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-22T19:16:19.7052823Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-22T19:16:19.7053542Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-22T19:16:19.7054335Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-22T19:16:19.7054788Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-22T19:16:19.7055261Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-22T19:16:19.7055751Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-22T19:16:19.7056240Z ##[endgroup]
+2026-12-22T19:16:20.2960080Z Generating 2,048 bit RSA key pair and self-signed certificate (SHA384withRSA) with a validity of 10,000 days
+2026-12-22T19:16:20.2969488Z 	for: CN=Julius, O=Android, C=BR
+2026-12-22T19:16:20.4169860Z [Storing debug.keystore]
+2026-12-22T19:16:20.5429179Z Keystore gerada com keytool
+2026-12-22T19:16:20.5449213Z ##[error]Arquivo app/google-services.json não encontrado no repositório.
+2026-12-22T19:16:20.5457265Z ##[error]Process completed with exit code 1.

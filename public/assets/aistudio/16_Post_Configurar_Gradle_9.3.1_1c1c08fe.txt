@@ -1,0 +1,59 @@
+﻿2026-12-22T19:16:20.5658653Z Post job cleanup.
+2026-12-22T19:16:20.8484694Z In post-action step
+2026-12-22T19:16:20.8491367Z Enhanced Caching: This build is using the proprietary 'gradle-actions-caching' provider for optimized caching support. See https://github.com/gradle/actions/blob/main/DISTRIBUTION.md for terms of use and opt-out instructions.
+2026-12-22T19:16:20.9280840Z ##[group]Stopping Gradle daemons
+2026-12-22T19:16:20.9281616Z ##[endgroup]
+2026-12-22T19:16:20.9283085Z ##[group]Performing cache cleanup
+2026-12-22T19:16:20.9346475Z Skipping cleanup: no file metadata found
+2026-12-22T19:16:20.9347450Z ##[endgroup]
+2026-12-22T19:16:20.9348299Z ##[group]Caching Gradle state
+2026-12-22T19:16:20.9670418Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/firefly-iii/firefly-iii --files-from manifest.txt --use-compress-program zstdmt
+2026-12-22T19:16:21.4062914Z Sent 556 of 556 (100.0%), 0.0 MBs/sec
+2026-12-22T19:16:21.6572520Z Saved cache entry with key gradle-home-v2|Linux-X64|build-apk[9ddc685e961bfd0d214e1d8aa214251c]-d3a6be5170e6150f7eecadf1c68ac418e74dd130 from /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 710ms
+2026-12-22T19:16:21.6574120Z ##[endgroup]
+2026-12-22T19:16:21.6578179Z ##[group]Generating Job Summary
+2026-12-22T19:16:21.6585706Z 
+2026-12-22T19:16:21.6585983Z <b>No Gradle build results detected.</b>
+2026-12-22T19:16:21.6586422Z 
+2026-12-22T19:16:21.6586591Z ============================
+2026-12-22T19:16:21.6587400Z <h4>Gradle State Caching - ⚡ Enhanced</h4>
+2026-12-22T19:16:21.6587803Z 
+2026-12-22T19:16:21.6589929Z **[Enhanced Caching](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#enhanced-caching)** uses the proprietary `gradle-actions-caching` provider. See [DISTRIBUTION.md](https://github.com/gradle/actions/blob/main/DISTRIBUTION.md) for terms of use and opt-out instructions.
+2026-12-22T19:16:21.6591390Z 
+2026-12-22T19:16:21.6591528Z <details>
+2026-12-22T19:16:21.6591955Z <summary>Entries: 0 restored (0Mb), 1 saved (0Mb) - Expand for more details</summary>
+2026-12-22T19:16:21.6592359Z 
+2026-12-22T19:16:21.6593315Z [Cache was enabled](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#caching-build-state-between-jobs) — Gradle User Home was restored from the cache and saved for use by subsequent jobs.
+2026-12-22T19:16:21.6594173Z 
+2026-12-22T19:16:21.6594823Z [Cache cleanup](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#configuring-cache-cleanup) purged stale files from Gradle User Home before saving.
+2026-12-22T19:16:21.6595687Z 
+2026-12-22T19:16:21.6595789Z <table>
+2026-12-22T19:16:21.6596169Z     <tr><td></td><th>Count</th><th>Total Size (Mb)</th><th>Total Time (ms)</th></tr>
+2026-12-22T19:16:21.6596661Z     <tr><td>Entries Restored</td>
+2026-12-22T19:16:21.6596980Z         <td>0</td>
+2026-12-22T19:16:21.6597232Z         <td>0</td>
+2026-12-22T19:16:21.6597477Z         <td>0</td>
+2026-12-22T19:16:21.6597720Z     </tr>
+2026-12-22T19:16:21.6597966Z     <tr><td>Entries Saved</td>
+2026-12-22T19:16:21.6598269Z         <td>1</td>
+2026-12-22T19:16:21.6598736Z         <td>0</td>
+2026-12-22T19:16:21.6598987Z         <td>710</td>
+2026-12-22T19:16:21.6599249Z     </tr>
+2026-12-22T19:16:21.6599479Z </table>
+2026-12-22T19:16:21.6599626Z 
+2026-12-22T19:16:21.6599730Z <pre>
+2026-12-22T19:16:21.6599988Z Entry: Gradle User Home
+2026-12-22T19:16:21.6600891Z     Requested Key : gradle-home-v2|Linux-X64|build-apk[9ddc685e961bfd0d214e1d8aa214251c]-d3a6be5170e6150f7eecadf1c68ac418e74dd130
+2026-12-22T19:16:21.6601594Z     Restored  Key : 
+2026-12-22T19:16:21.6601857Z               Size: 
+2026-12-22T19:16:21.6602123Z               Time: 
+2026-12-22T19:16:21.6602423Z               (Entry not restored: no match found)
+2026-12-22T19:16:21.6603326Z     Saved     Key : gradle-home-v2|Linux-X64|build-apk[9ddc685e961bfd0d214e1d8aa214251c]-d3a6be5170e6150f7eecadf1c68ac418e74dd130
+2026-12-22T19:16:21.6604204Z               Size: 0 MB (556 B)
+2026-12-22T19:16:21.6604685Z               Time: 710 ms
+2026-12-22T19:16:21.6605133Z               (Entry saved)
+2026-12-22T19:16:21.6605423Z </pre>
+2026-12-22T19:16:21.6605752Z </details>
+2026-12-22T19:16:21.6605973Z 
+2026-12-22T19:16:21.6606518Z ##[endgroup]
+2026-12-22T19:16:21.6606811Z Completed post-action step

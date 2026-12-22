@@ -48,23 +48,39 @@ jobs:
             echo "Aviso: sdkmanager não encontrado em $SDK_DIR"
           fi
 
-      - name: Preparar assinatura do APK e verificar Firebase
+      - name: Preparar assinatura do APK e Firebase
         shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > debug.keystore
+            echo "Keystore restaurada do secret DEBUG_KEYSTORE_BASE64"
+          elif [ -f debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
             echo "Keystore restaurada de debug.keystore.base64"
           elif [ ! -f debug.keystore ]; then
+            echo "::warning::Secret DEBUG_KEYSTORE_BASE64 não configurado. Gerando keystore temporária (o Login Google precisa do SHA-1 correspondente)."
             keytool -genkeypair -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Julius,O=Android,C=BR"
-            echo "Keystore gerada com keytool"
           fi
 
           if [ ! -f app/google-services.json ]; then
-            echo "::error::Arquivo app/google-services.json não encontrado no repositório."
-            exit 1
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              TRIMMED="$(printf '%s' "$GOOGLE_SERVICES_JSON" | sed 's/^[[:space:]]*//')"
+              if [[ "$TRIMMED" == \{* ]]; then
+                printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              else
+                printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '[:space:]' | base64 -d > app/google-services.json
+              fi
+              echo "app/google-services.json restaurado do secret GOOGLE_SERVICES_JSON"
+            else
+              echo "::error::Secret GOOGLE_SERVICES_JSON não configurado no GitHub (Settings > Secrets and variables > Actions)."
+              exit 1
+            fi
           fi
 
       - name: Compilar APK de Release

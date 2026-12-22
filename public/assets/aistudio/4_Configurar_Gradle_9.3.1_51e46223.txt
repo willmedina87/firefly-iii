@@ -1,0 +1,49 @@
+﻿2026-12-22T19:16:08.7216944Z ##[group]Run gradle/actions/setup-gradle@v6
+2026-12-22T19:16:08.7217510Z with:
+2026-12-22T19:16:08.7217843Z   gradle-version: 9.3.1
+2026-12-22T19:16:08.7218241Z   cache-provider: enhanced
+2026-12-22T19:16:08.7218842Z   cache-disabled: false
+2026-12-22T19:16:08.7219254Z   cache-read-only: false
+2026-12-22T19:16:08.7219641Z   cache-write-only: false
+2026-12-22T19:16:08.7220067Z   cache-overwrite-existing: false
+2026-12-22T19:16:08.7220521Z   cache-cleanup: on-success
+2026-12-22T19:16:08.7221012Z   gradle-home-cache-includes: caches
+notifications
+
+2026-12-22T19:16:08.7221538Z   add-job-summary: always
+2026-12-22T19:16:08.7221951Z   add-job-summary-as-pr-comment: never
+2026-12-22T19:16:08.7222394Z   dependency-graph: disabled
+2026-12-22T19:16:08.7222820Z   dependency-graph-report-dir: dependency-graph-reports
+2026-12-22T19:16:08.7223331Z   dependency-graph-continue-on-failure: true
+2026-12-22T19:16:08.7223779Z   build-scan-publish: false
+2026-12-22T19:16:08.7224439Z   validate-wrappers: true
+2026-12-22T19:16:08.7225073Z   allow-snapshot-wrappers: false
+2026-12-22T19:16:08.7225629Z   gradle-home-cache-strict-match: false
+2026-12-22T19:16:08.7226147Z   workflow-job-context: null
+2026-12-22T19:16:08.7234593Z   github-token: ***
+2026-12-22T19:16:08.7235041Z env:
+2026-12-22T19:16:08.7235788Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-22T19:16:08.7237111Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-22T19:16:08.7237900Z   MAVEN_ARGS: -ntp
+2026-12-22T19:16:08.7238591Z ##[endgroup]
+2026-12-22T19:16:09.2238200Z Merged default JDK locations into /home/runner/.m2/toolchains.xml
+2026-12-22T19:16:09.2243871Z Enhanced Caching: This build is using the proprietary 'gradle-actions-caching' provider for optimized caching support. See https://github.com/gradle/actions/blob/main/DISTRIBUTION.md for terms of use and opt-out instructions.
+2026-12-22T19:16:09.3122294Z ##[group]Restore Gradle state from cache
+2026-12-22T19:16:09.5206060Z Gradle User Home cache not found. Will initialize empty.
+2026-12-22T19:16:09.5207159Z ##[endgroup]
+2026-12-22T19:16:09.5580240Z ##[group]All Gradle Wrapper jars are valid
+2026-12-22T19:16:09.5581562Z ✓ Found known Gradle Wrapper JAR files:
+2026-12-22T19:16:09.5582709Z   b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13 gradle/wrapper/gradle-wrapper.jar
+2026-12-22T19:16:09.5583818Z ##[endgroup]
+2026-12-22T19:16:09.5588649Z ##[group]Provision Gradle 9.3.1
+2026-12-22T19:16:10.7794164Z Cache hit for: gradle-9.3.1
+2026-12-22T19:16:12.0109774Z Received 37748736 of 136943103 (27.6%), 36.0 MBs/sec
+2026-12-22T19:16:12.6848199Z Received 136943103 of 136943103 (100.0%), 77.9 MBs/sec
+2026-12-22T19:16:12.6848977Z Cache Size: ~131 MB (136943103 B)
+2026-12-22T19:16:12.6885368Z [command]/usr/bin/tar -xf /home/runner/work/_temp/ee1a7b0f-d2a6-4d99-afc6-04c8e6db72a5/cache.tzst -P -C /home/runner/work/firefly-iii/firefly-iii --use-compress-program unzstd
+2026-12-22T19:16:12.8284061Z Cache restored successfully
+2026-12-22T19:16:13.1060380Z Restored Gradle distribution gradle-9.3.1 from cache to /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-9.3.1-bin.zip
+2026-12-22T19:16:13.1152890Z [command]/usr/bin/unzip -o -q /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-9.3.1-bin.zip
+2026-12-22T19:16:14.0674761Z Extracted Gradle 9.3.1 to /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-9.3.1
+2026-12-22T19:16:14.0679779Z Provisioned Gradle executable /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-9.3.1/bin/gradle
+2026-12-22T19:16:14.0688688Z ##[endgroup]

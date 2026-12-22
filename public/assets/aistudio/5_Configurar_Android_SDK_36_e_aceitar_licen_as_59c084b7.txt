@@ -1,0 +1,50 @@
+﻿2026-12-22T19:16:14.0906450Z ##[group]Run set +o pipefail
+2026-12-22T19:16:14.0906891Z [36;1mset +o pipefail[0m
+2026-12-22T19:16:14.0907329Z [36;1mSDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"[0m
+2026-12-22T19:16:14.0907779Z [36;1mecho "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"[0m
+2026-12-22T19:16:14.0908140Z [36;1mecho "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"[0m
+2026-12-22T19:16:14.0908712Z [36;1m[0m
+2026-12-22T19:16:14.0908927Z [36;1mSDKMANAGER=""[0m
+2026-12-22T19:16:14.0909254Z [36;1mif [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then[0m
+2026-12-22T19:16:14.0909696Z [36;1m  SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"[0m
+2026-12-22T19:16:14.0910057Z [36;1melse[0m
+2026-12-22T19:16:14.0910426Z [36;1m  SDKMANAGER="$(find "$SDK_DIR" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"[0m
+2026-12-22T19:16:14.0910840Z [36;1mfi[0m
+2026-12-22T19:16:14.0911040Z [36;1m[0m
+2026-12-22T19:16:14.0911243Z [36;1mif [ -n "$SDKMANAGER" ]; then[0m
+2026-12-22T19:16:14.0911593Z [36;1m  echo "Usando sdkmanager em: $SDKMANAGER"[0m
+2026-12-22T19:16:14.0912008Z [36;1m  yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true[0m
+2026-12-22T19:16:14.0912584Z [36;1m  yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-36" "build-tools;36.0.0" "platform-tools"[0m
+2026-12-22T19:16:14.0913042Z [36;1melse[0m
+2026-12-22T19:16:14.0913315Z [36;1m  echo "Aviso: sdkmanager não encontrado em $SDK_DIR"[0m
+2026-12-22T19:16:14.0913625Z [36;1mfi[0m
+2026-12-22T19:16:14.0939805Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-22T19:16:14.0940194Z env:
+2026-12-22T19:16:14.0940518Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-22T19:16:14.0941013Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-22T19:16:14.0941386Z   MAVEN_ARGS: -ntp
+2026-12-22T19:16:14.0941643Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-22T19:16:14.0941970Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-22T19:16:14.0942286Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-22T19:16:14.0942715Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-22T19:16:14.0943178Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-22T19:16:14.0943492Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-22T19:16:14.0943771Z ##[endgroup]
+2026-12-22T19:16:14.1037753Z Usando sdkmanager em: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
+2026-12-22T19:16:17.9482433Z yes: standard output: Broken pipe
+2026-12-22T19:16:18.7749209Z Loading package information...                                                  
+2026-12-22T19:16:18.8940004Z Loading local repository...                                                     
+2026-12-22T19:16:18.8941311Z [                                       ] 3% Loading local repository...        
+2026-12-22T19:16:18.8978737Z [                                       ] 3% Fetch remote repository...         
+2026-12-22T19:16:19.2535440Z [=                                      ] 3% Fetch remote repository...         
+2026-12-22T19:16:19.3491197Z [=                                      ] 4% Fetch remote repository...         
+2026-12-22T19:16:19.3885282Z [=                                      ] 5% Fetch remote repository...         
+2026-12-22T19:16:19.4657482Z [==                                     ] 5% Fetch remote repository...         
+2026-12-22T19:16:19.5827704Z [==                                     ] 6% Fetch remote repository...         
+2026-12-22T19:16:19.6519537Z [==                                     ] 7% Fetch remote repository...         
+2026-12-22T19:16:19.6521105Z [==                                     ] 7% Computing updates...               
+2026-12-22T19:16:19.6647643Z [===                                    ] 8% Computing updates...               
+2026-12-22T19:16:19.6726725Z [===                                    ] 10% Computing updates...              
+2026-12-22T19:16:19.6727482Z [=======================================] 100% Computing updates...             
+2026-12-22T19:16:19.6728288Z 
+2026-12-22T19:16:19.6981288Z yes: standard output: Broken pipe
