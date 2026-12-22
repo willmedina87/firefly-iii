@@ -1,0 +1,763 @@
+package com.example.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.data.model.AccountEntity
+import com.example.data.model.AccountType
+import com.example.data.model.AccountWithBalance
+import com.example.data.model.BillDisplay
+import com.example.data.model.BillEntity
+import com.example.data.model.BillStatus
+import com.example.data.model.BudgetEntity
+import com.example.data.model.BudgetProgress
+import com.example.data.model.CardBrand
+import com.example.data.model.CategoryEntity
+import com.example.data.model.CategorySpend
+import com.example.data.model.CategoryWithSubcategories
+import com.example.data.model.MonthlyCashFlow
+import com.example.data.model.PiggyBankDisplay
+import com.example.data.model.PiggyBankEntity
+import com.example.data.model.PiggyBankEventEntity
+import com.example.data.model.RecurrenceDisplay
+import com.example.data.model.RecurrenceEntity
+import com.example.data.model.ReportRange
+import com.example.data.model.ReportSummaryMetrics
+import com.example.data.model.SettlementFilter
+import com.example.data.model.SubcategoryEntity
+import com.example.data.model.TagEntity
+import com.example.data.model.TagSummary
+import com.example.data.model.TransactionDisplay
+import com.example.data.model.TransactionEntity
+import com.example.data.model.TransactionType
+import com.example.data.model.UnifiedFilterCriteria
+import com.example.data.repository.FireflyRepository
+import com.example.util.BrazilianFormatters
+import com.example.util.FireflyPdfExporter
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.max
+
+data class TransactionFilterState(
+    val query: String = "",
+    val type: TransactionType? = null,
+    val accountId: Long? = null,
+    val categoryId: Long? = null,
+    val tag: String? = null,
+    val settlementFilter: SettlementFilter = SettlementFilter.ALL,
+    val startEpochDay: Long? = null,
+    val endEpochDay: Long? = null,
+    val onlySelectedMonth: Boolean = true
+)
+
+data class ReportFilterState(
+    val range: ReportRange = ReportRange.HALF_YEAR,
+    val query: String = "",
+    val customStartEpochDay: Long? = null,
+    val customEndEpochDay: Long? = null,
+    val tag: String? = null,
+    val settlementFilter: SettlementFilter = SettlementFilter.ALL,
+    val accountId: Long? = null,
+    val categoryId: Long? = null
+)
+
+data class FireflyUiState(
+    val isReady: Boolean = false,
+    val selectedYearMonth: YearMonth = BrazilianFormatters.currentYearMonth(),
+    val reportFilter: ReportFilterState = ReportFilterState(),
+    val filter: TransactionFilterState = TransactionFilterState(),
+    val accounts: List<AccountWithBalance> = emptyList(),
+    val rawAccounts: List<AccountEntity> = emptyList(),
+    val categories: List<CategoryEntity> = emptyList(),
+    val subcategories: List<SubcategoryEntity> = emptyList(),
+    val categoriesWithSubcategories: List<CategoryWithSubcategories> = emptyList(),
+    val allTransactions: List<TransactionDisplay> = emptyList(),
+    val monthTransactions: List<TransactionDisplay> = emptyList(),
+    val filteredTransactions: List<TransactionDisplay> = emptyList(),
+    val reportTransactions: List<TransactionDisplay> = emptyList(),
+    val reportExpenseMetrics: ReportSummaryMetrics = ReportSummaryMetrics(),
+    val reportIncomeMetrics: ReportSummaryMetrics = ReportSummaryMetrics(),
+    val budgets: List<BudgetProgress> = emptyList(),
+    val rawBudgets: List<BudgetEntity> = emptyList(),
+    val piggyBanks: List<PiggyBankDisplay> = emptyList(),
+    val bills: List<BillDisplay> = emptyList(),
+    val recurrences: List<RecurrenceDisplay> = emptyList(),
+    val tagSummaries: List<TagSummary> = emptyList(),
+    val totalAssetsCents: Long = 0L,
+    val totalLiabilitiesCents: Long = 0L,
+    val netWorthCents: Long = 0L,
+    val monthIncomeCents: Long = 0L,
+    val monthExpenseCents: Long = 0L,
+    val monthNetCents: Long = 0L,
+    val monthlyCashFlow: List<MonthlyCashFlow> = emptyList(),
+    val categorySpends: List<CategorySpend> = emptyList(),
+    val snackbarMessage: String? = null
+)
+
+private data class CoreDataBundle(
+    val accounts: List<AccountEntity>,
+    val categories: List<CategoryEntity>,
+    val subcategories: List<SubcategoryEntity>,
+    val budgets: List<BudgetEntity>,
+    val transactions: List<TransactionEntity>
+)
+
+private data class PlanningDataBundle(
+    val piggyBanks: List<PiggyBankEntity>,
+    val piggyEvents: List<PiggyBankEventEntity>,
+    val bills: List<BillEntity>,
+    val recurrences: List<RecurrenceEntity>,
+    val tags: List<TagEntity>
+)
+
+private data class ControlsBundle(
+    val yearMonth: YearMonth,
+    val reportFilter: ReportFilterState,
+    val filter: TransactionFilterState,
+    val snackbar: String?,
+    val ready: Boolean
+)
+
+class FireflyViewModel(
+    private val repository: FireflyRepository
+) : ViewModel() {
+
+    private val selectedYearMonth = MutableStateFlow(BrazilianFormatters.currentYearMonth())
+    private val reportFilter = MutableStateFlow(ReportFilterState())
+    private val filterState = MutableStateFlow(TransactionFilterState())
+    private val snackbarMessage = MutableStateFlow<String?>(null)
+    private val isReady = MutableStateFlow(false)
+
+    init {
+        viewModelScope.launch {
+            repository.initializeBrazilianPresetsIfNeeded()
+            val generated = repository.processDueRecurrences()
+            if (generated > 0) {
+                snackbarMessage.value = if (generated == 1) {
+                    "1 transação recorrente foi lançada automaticamente."
+                } else {
+                    "$generated transações recorrentes foram lançadas automaticamente."
+                }
+            }
+            isReady.value = true
+        }
+    }
+
+    private val coreFlow = combine(
+        repository.accounts,
+        repository.categories,
+        repository.subcategories,
+        repository.budgets,
+        repository.transactions
+    ) { accounts, categories, subcategories, budgets, transactions ->
+        CoreDataBundle(accounts, categories, subcategories, budgets, transactions)
+    }
+
+    private val planningFlow = combine(
+        repository.piggyBanks,
+        repository.piggyBankEvents,
+        repository.bills,
+        repository.recurrences,
+        repository.tags
+    ) { piggies, events, bills, recurrences, tags ->
+        PlanningDataBundle(piggies, events, bills, recurrences, tags)
+    }
+
+    private val controlsFlow = combine(
+        selectedYearMonth,
+        reportFilter,
+        filterState,
+        snackbarMessage,
+        isReady
+    ) { ym, rFilter, filter, snack, ready ->
+        ControlsBundle(ym, rFilter, filter, snack, ready)
+    }
+
+    val uiState: StateFlow<FireflyUiState> = combine(
+        coreFlow,
+        planningFlow,
+        controlsFlow
+    ) { core, planning, controls ->
+        buildUiState(core, planning, controls)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = FireflyUiState()
+    )
+
+    private fun buildUiState(
+        core: CoreDataBundle,
+        planning: PlanningDataBundle,
+        controls: ControlsBundle
+    ): FireflyUiState {
+        val (monthStart, monthEnd) = BrazilianFormatters.yearMonthBounds(controls.yearMonth)
+        val today = BrazilianFormatters.currentEpochDay()
+        val accountMap = core.accounts.associateBy { it.id }
+        val categoryMap = core.categories.associateBy { it.id }
+        val subcategoryMap = core.subcategories.associateBy { it.id }
+        val budgetMap = core.budgets.associateBy { it.id }
+
+        val subsByCategory = core.subcategories.groupBy { it.categoryId }
+        val categoriesWithSubs = core.categories.map { cat ->
+            CategoryWithSubcategories(
+                category = cat,
+                subcategories = subsByCategory[cat.id].orEmpty()
+            )
+        }
+
+        // Compute live account balances & credit card invoice / limit availability
+        val accountsWithBalance = core.accounts.map { acc ->
+            var balance = acc.initialBalanceCents
+            var mIncome = 0L
+            var mExpense = 0L
+            var invoiceThisMonth = 0L
+            var openCardDebt = 0L
+
+            for (tx in core.transactions) {
+                val effectiveDate = if (acc.type == AccountType.CREDIT_CARD) tx.dueEpochDay else tx.epochDay
+                val inMonth = effectiveDate in monthStart..monthEnd
+                when (tx.type) {
+                    TransactionType.INCOME -> {
+                        if (tx.sourceAccountId == acc.id) {
+                            balance += tx.amountCents
+                            if (inMonth) mIncome += tx.amountCents
+                        }
+                    }
+                    TransactionType.EXPENSE -> {
+                        if (tx.sourceAccountId == acc.id) {
+                            balance -= tx.amountCents
+                            if (inMonth) {
+                                mExpense += tx.amountCents
+                                if (acc.type == AccountType.CREDIT_CARD) {
+                                    invoiceThisMonth += tx.amountCents
+                                }
+                            }
+                            if (acc.type == AccountType.CREDIT_CARD && !tx.isSettled) {
+                                openCardDebt += tx.amountCents
+                            }
+                        }
+                    }
+                    TransactionType.TRANSFER -> {
+                        if (tx.sourceAccountId == acc.id) {
+                            balance -= tx.amountCents
+                        }
+                        if (tx.destinationAccountId == acc.id) {
+                            balance += tx.amountCents
+                        }
+                    }
+                }
+            }
+
+            val usedCredit = if (acc.type == AccountType.CREDIT_CARD) {
+                max(openCardDebt, (-balance).coerceAtLeast(0L))
+            } else 0L
+            val availableCredit = if (acc.type == AccountType.CREDIT_CARD) {
+                (acc.creditLimitCents - usedCredit).coerceAtLeast(0L)
+            } else 0L
+
+            AccountWithBalance(
+                account = acc,
+                currentBalanceCents = balance,
+                monthIncomeCents = mIncome,
+                monthExpenseCents = mExpense,
+                currentInvoiceCents = invoiceThisMonth,
+                usedCreditCents = usedCredit,
+                availableCreditCents = availableCredit
+            )
+        }
+
+        val totalAssets = accountsWithBalance
+            .filter { !it.account.type.isLiability && it.account.active }
+            .sumOf { it.currentBalanceCents }
+        val totalLiabilities = accountsWithBalance
+            .filter { it.account.type.isLiability && it.account.active }
+            .sumOf { if (it.currentBalanceCents < 0) -it.currentBalanceCents else 0L }
+        val netWorth = accountsWithBalance
+            .filter { it.account.active }
+            .sumOf { it.currentBalanceCents }
+
+        val allTxDisplays = core.transactions.map { tx ->
+            val sourceAcc = accountMap[tx.sourceAccountId]
+            val cat = tx.categoryId?.let { categoryMap[it] }
+            val sub = tx.subcategoryId?.let { subcategoryMap[it] }
+            TransactionDisplay(
+                transaction = tx,
+                sourceAccountName = sourceAcc?.name ?: "Conta removida",
+                destinationAccountName = tx.destinationAccountId?.let { accountMap[it]?.name ?: "Conta removida" },
+                categoryName = cat?.name,
+                subcategoryName = sub?.name,
+                categoryColorHex = cat?.colorHex,
+                categoryIconKey = cat?.iconKey,
+                budgetName = tx.budgetId?.let { budgetMap[it]?.name },
+                tags = BrazilianFormatters.parseTagsCsv(tx.tagsCsv),
+                isCreditCard = sourceAcc?.type == AccountType.CREDIT_CARD,
+                sourceCardBrand = sourceAcc?.cardBrand ?: CardBrand.NONE
+            )
+        }
+
+        val monthTxDisplays = allTxDisplays.filter {
+            val d = if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay
+            d in monthStart..monthEnd
+        }
+        val monthIncome = monthTxDisplays
+            .filter { it.transaction.type == TransactionType.INCOME }
+            .sumOf { it.transaction.amountCents }
+        val monthExpense = monthTxDisplays
+            .filter { it.transaction.type == TransactionType.EXPENSE }
+            .sumOf { it.transaction.amountCents }
+
+        // Extrato filter
+        val filter = controls.filter
+        val ledgerCriteria = UnifiedFilterCriteria(
+            query = filter.query,
+            startEpochDay = if (filter.onlySelectedMonth) monthStart else filter.startEpochDay,
+            endEpochDay = if (filter.onlySelectedMonth) monthEnd else filter.endEpochDay,
+            tag = filter.tag,
+            settlementFilter = filter.settlementFilter,
+            accountId = filter.accountId,
+            categoryId = filter.categoryId,
+            type = filter.type
+        )
+        val filteredTx = applyUnifiedFilter(allTxDisplays, ledgerCriteria)
+
+        // Budgets progress for selected month
+        val daysLeftInMonth = run {
+            val todayDate = LocalDate.now()
+            if (YearMonth.from(todayDate) == controls.yearMonth) {
+                max(1, controls.yearMonth.lengthOfMonth() - todayDate.dayOfMonth + 1)
+            } else {
+                controls.yearMonth.lengthOfMonth()
+            }
+        }
+        val budgetProgressList = core.budgets.map { budget ->
+            val spent = monthTxDisplays
+                .filter { it.transaction.type == TransactionType.EXPENSE && it.transaction.budgetId == budget.id }
+                .sumOf { it.transaction.amountCents }
+            val remaining = budget.monthlyLimitCents - spent
+            val ratio = if (budget.monthlyLimitCents > 0L) {
+                (spent.toFloat() / budget.monthlyLimitCents.toFloat()).coerceAtLeast(0f)
+            } else 0f
+            val dailySuggested = if (remaining > 0L) remaining / daysLeftInMonth else 0L
+            BudgetProgress(
+                budget = budget,
+                spentCents = spent,
+                remainingCents = remaining,
+                ratio = ratio,
+                dailySuggestedCents = dailySuggested
+            )
+        }
+
+        // Piggy banks
+        val eventsByPiggy = planning.piggyEvents.groupBy { it.piggyBankId }
+        val piggyDisplays = planning.piggyBanks.map { pb ->
+            val ratio = if (pb.targetAmountCents > 0L) {
+                (pb.currentAmountCents.toFloat() / pb.targetAmountCents.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+            PiggyBankDisplay(
+                piggyBank = pb,
+                accountName = pb.accountId?.let { accountMap[it]?.name },
+                progressRatio = ratio,
+                remainingCents = (pb.targetAmountCents - pb.currentAmountCents).coerceAtLeast(0L),
+                recentEvents = eventsByPiggy[pb.id].orEmpty().take(5)
+            )
+        }
+
+        // Bills
+        val billDisplays = planning.bills.map { bill ->
+            val daysUntil = bill.nextDueEpochDay - today
+            val paidThisMonth = bill.lastPaidEpochDay != null && bill.lastPaidEpochDay in monthStart..monthEnd
+            val status = when {
+                paidThisMonth && daysUntil > 5 -> BillStatus.PAID_THIS_CYCLE
+                daysUntil < 0 -> BillStatus.OVERDUE
+                daysUntil <= 5 -> BillStatus.DUE_SOON
+                else -> BillStatus.UPCOMING
+            }
+            BillDisplay(
+                bill = bill,
+                status = status,
+                categoryName = bill.categoryId?.let { categoryMap[it]?.name },
+                accountName = bill.defaultAccountId?.let { accountMap[it]?.name },
+                averageAmountCents = (bill.minAmountCents + bill.maxAmountCents) / 2L,
+                daysUntilDue = daysUntil
+            )
+        }
+
+        // Recurrences
+        val recurrenceDisplays = planning.recurrences.map { rec ->
+            RecurrenceDisplay(
+                recurrence = rec,
+                sourceAccountName = accountMap[rec.sourceAccountId]?.name ?: "Conta",
+                destinationAccountName = rec.destinationAccountId?.let { accountMap[it]?.name },
+                categoryName = rec.categoryId?.let { categoryMap[it]?.name },
+                isDueOrOverdue = rec.active && rec.nextRunEpochDay <= today
+            )
+        }
+
+        // Tags summary
+        val tagSummaries = planning.tags.map { tag ->
+            val matching = allTxDisplays.filter { it.tags.contains(tag.name) }
+            TagSummary(
+                tag = tag,
+                transactionCount = matching.size,
+                totalExpenseCents = matching.filter { it.transaction.type == TransactionType.EXPENSE }
+                    .sumOf { it.transaction.amountCents },
+                totalIncomeCents = matching.filter { it.transaction.type == TransactionType.INCOME }
+                    .sumOf { it.transaction.amountCents }
+            )
+        }
+
+        // Reports with full unified filters (description, custom period, tag, settled/pending, account, category)
+        val rf = controls.reportFilter
+        val (repStart, repEnd) = if (rf.range == ReportRange.CUSTOM) {
+            (rf.customStartEpochDay ?: monthStart) to (rf.customEndEpochDay ?: monthEnd)
+        } else {
+            val monthsCount = rf.range.months.coerceAtLeast(1)
+            val s = controls.yearMonth.minusMonths((monthsCount - 1).toLong()).atDay(1).toEpochDay()
+            val e = controls.yearMonth.atEndOfMonth().toEpochDay()
+            s to e
+        }
+
+        val reportCriteria = UnifiedFilterCriteria(
+            query = rf.query,
+            startEpochDay = repStart,
+            endEpochDay = repEnd,
+            tag = rf.tag,
+            settlementFilter = rf.settlementFilter,
+            accountId = rf.accountId,
+            categoryId = rf.categoryId,
+            type = null
+        )
+        val reportFiltered = applyUnifiedFilter(allTxDisplays, reportCriteria)
+        val reportExpenses = reportFiltered.filter { it.transaction.type == TransactionType.EXPENSE }
+        val reportIncomes = reportFiltered.filter { it.transaction.type == TransactionType.INCOME }
+
+        val reportExpenseMetrics = FireflyPdfExporter.computeMetrics(reportExpenses)
+        val reportIncomeMetrics = FireflyPdfExporter.computeMetrics(reportIncomes)
+
+        // Build Monthly Cash Flow buckets covering repStart..repEnd
+        val startYm = YearMonth.from(LocalDate.ofEpochDay(repStart))
+        val endYm = YearMonth.from(LocalDate.ofEpochDay(repEnd))
+        val cashFlowSeries = buildList {
+            var cursor = startYm
+            var guard = 0
+            while (!cursor.isAfter(endYm) && guard < 24) {
+                val (s, e) = BrazilianFormatters.yearMonthBounds(cursor)
+                val inYm = reportFiltered.filter {
+                    val d = if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay
+                    d in s..e
+                }
+                add(
+                    MonthlyCashFlow(
+                        yearMonth = cursor,
+                        incomeCents = inYm.filter { it.transaction.type == TransactionType.INCOME }.sumOf { it.transaction.amountCents },
+                        expenseCents = inYm.filter { it.transaction.type == TransactionType.EXPENSE }.sumOf { it.transaction.amountCents }
+                    )
+                )
+                cursor = cursor.plusMonths(1)
+                guard++
+            }
+        }
+
+        val totalRangeExpense = reportExpenses.sumOf { it.transaction.amountCents }
+        val categorySpends = reportExpenses
+            .groupBy { it.transaction.categoryId }
+            .map { (catId, txs) ->
+                val sum = txs.sumOf { it.transaction.amountCents }
+                val cat = catId?.let { categoryMap[it] }
+                CategorySpend(
+                    categoryId = catId,
+                    categoryName = cat?.name ?: "Sem categoria",
+                    colorHex = cat?.colorHex ?: 0xFF64748B,
+                    totalCents = sum,
+                    percentage = if (totalRangeExpense > 0L) sum.toFloat() / totalRangeExpense.toFloat() else 0f
+                )
+            }
+            .sortedByDescending { it.totalCents }
+
+        return FireflyUiState(
+            isReady = controls.ready,
+            selectedYearMonth = controls.yearMonth,
+            reportFilter = rf,
+            filter = filter,
+            accounts = accountsWithBalance,
+            rawAccounts = core.accounts,
+            categories = core.categories,
+            subcategories = core.subcategories,
+            categoriesWithSubcategories = categoriesWithSubs,
+            allTransactions = allTxDisplays,
+            monthTransactions = monthTxDisplays,
+            filteredTransactions = filteredTx,
+            reportTransactions = reportFiltered,
+            reportExpenseMetrics = reportExpenseMetrics,
+            reportIncomeMetrics = reportIncomeMetrics,
+            budgets = budgetProgressList,
+            rawBudgets = core.budgets,
+            piggyBanks = piggyDisplays,
+            bills = billDisplays,
+            recurrences = recurrenceDisplays,
+            tagSummaries = tagSummaries,
+            totalAssetsCents = totalAssets,
+            totalLiabilitiesCents = totalLiabilities,
+            netWorthCents = netWorth,
+            monthIncomeCents = monthIncome,
+            monthExpenseCents = monthExpense,
+            monthNetCents = monthIncome - monthExpense,
+            monthlyCashFlow = cashFlowSeries,
+            categorySpends = categorySpends,
+            snackbarMessage = controls.snackbar
+        )
+    }
+
+    fun applyUnifiedFilter(
+        source: List<TransactionDisplay>,
+        criteria: UnifiedFilterCriteria
+    ): List<TransactionDisplay> {
+        return source.filter { item ->
+            val tx = item.transaction
+            val refDate = if (item.isCreditCard) tx.dueEpochDay else tx.epochDay
+
+            val matchesStart = criteria.startEpochDay == null || refDate >= criteria.startEpochDay
+            val matchesEnd = criteria.endEpochDay == null || refDate <= criteria.endEpochDay
+            val matchesQuery = criteria.query.isBlank() ||
+                tx.description.contains(criteria.query, ignoreCase = true) ||
+                (item.categoryName?.contains(criteria.query, ignoreCase = true) == true) ||
+                (item.subcategoryName?.contains(criteria.query, ignoreCase = true) == true) ||
+                item.sourceAccountName.contains(criteria.query, ignoreCase = true) ||
+                item.tags.any { it.contains(criteria.query, ignoreCase = true) }
+            val matchesType = criteria.type == null || tx.type == criteria.type
+            val matchesAccount = criteria.accountId == null ||
+                tx.sourceAccountId == criteria.accountId ||
+                tx.destinationAccountId == criteria.accountId
+            val matchesCategory = criteria.categoryId == null || tx.categoryId == criteria.categoryId
+            val matchesTag = criteria.tag == null || item.tags.contains(criteria.tag)
+            val matchesSettlement = when (criteria.settlementFilter) {
+                SettlementFilter.ALL -> true
+                SettlementFilter.SETTLED -> tx.isSettled
+                SettlementFilter.PENDING -> !tx.isSettled
+            }
+
+            matchesStart && matchesEnd && matchesQuery && matchesType &&
+                matchesAccount && matchesCategory && matchesTag && matchesSettlement
+        }
+    }
+
+    fun previousMonth() {
+        selectedYearMonth.value = selectedYearMonth.value.minusMonths(1)
+    }
+
+    fun nextMonth() {
+        selectedYearMonth.value = selectedYearMonth.value.plusMonths(1)
+    }
+
+    fun updateReportFilter(transform: (ReportFilterState) -> ReportFilterState) {
+        reportFilter.value = transform(reportFilter.value)
+    }
+
+    fun clearReportFilters() {
+        reportFilter.value = ReportFilterState(range = ReportRange.HALF_YEAR)
+    }
+
+    fun updateFilter(transform: (TransactionFilterState) -> TransactionFilterState) {
+        filterState.value = transform(filterState.value)
+    }
+
+    fun clearFilters() {
+        filterState.value = TransactionFilterState(onlySelectedMonth = filterState.value.onlySelectedMonth)
+    }
+
+    fun showMessage(msg: String) {
+        snackbarMessage.value = msg
+    }
+
+    fun clearSnackbar() {
+        snackbarMessage.value = null
+    }
+
+    fun saveAccount(account: AccountEntity) {
+        viewModelScope.launch {
+            repository.saveAccount(account)
+            snackbarMessage.value = if (account.id == 0L) "Conta criada com sucesso." else "Conta atualizada."
+        }
+    }
+
+    fun deleteAccount(account: AccountEntity) {
+        viewModelScope.launch {
+            repository.deleteAccount(account)
+            snackbarMessage.value = "Conta removida."
+        }
+    }
+
+    fun saveCategory(category: CategoryEntity, onSaved: ((Long) -> Unit)? = null) {
+        viewModelScope.launch {
+            val id = repository.saveCategory(category)
+            snackbarMessage.value = if (category.id == 0L) "Categoria '${category.name}' criada." else "Categoria atualizada."
+            onSaved?.invoke(id)
+        }
+    }
+
+    fun deleteCategory(category: CategoryEntity) {
+        viewModelScope.launch {
+            repository.deleteCategory(category)
+            snackbarMessage.value = "Categoria removida."
+        }
+    }
+
+    fun saveSubcategory(subcategory: SubcategoryEntity, onSaved: ((Long) -> Unit)? = null) {
+        viewModelScope.launch {
+            val id = repository.saveSubcategory(subcategory)
+            snackbarMessage.value = if (subcategory.id == 0L) "Subcategoria '${subcategory.name}' criada." else "Subcategoria atualizada."
+            onSaved?.invoke(id)
+        }
+    }
+
+    fun deleteSubcategory(subcategory: SubcategoryEntity) {
+        viewModelScope.launch {
+            repository.deleteSubcategory(subcategory)
+            snackbarMessage.value = "Subcategoria removida."
+        }
+    }
+
+    fun saveBudget(budget: BudgetEntity) {
+        viewModelScope.launch {
+            repository.saveBudget(budget)
+            snackbarMessage.value = if (budget.id == 0L) "Orçamento criado." else "Orçamento atualizado."
+        }
+    }
+
+    fun deleteBudget(budget: BudgetEntity) {
+        viewModelScope.launch {
+            repository.deleteBudget(budget)
+            snackbarMessage.value = "Orçamento removido."
+        }
+    }
+
+    fun saveTransaction(transaction: TransactionEntity, installmentCount: Int = 1) {
+        viewModelScope.launch {
+            repository.saveTransaction(transaction, installmentCount)
+            snackbarMessage.value = when {
+                transaction.id != 0L -> "Transação atualizada."
+                installmentCount > 1 -> "$installmentCount parcelas registradas em R$."
+                else -> "${transaction.type.labelPt} registrada em R$."
+            }
+        }
+    }
+
+    fun toggleTransactionSettled(transaction: TransactionEntity) {
+        viewModelScope.launch {
+            repository.toggleTransactionSettled(transaction)
+            snackbarMessage.value = if (!transaction.isSettled) {
+                "Lançamento marcado como efetivado."
+            } else {
+                "Lançamento marcado como pendente."
+            }
+        }
+    }
+
+    fun deleteTransaction(transaction: TransactionEntity) {
+        viewModelScope.launch {
+            repository.deleteTransaction(transaction)
+            snackbarMessage.value = "Transação excluída."
+        }
+    }
+
+    fun savePiggyBank(piggyBank: PiggyBankEntity) {
+        viewModelScope.launch {
+            repository.savePiggyBank(piggyBank)
+            snackbarMessage.value = if (piggyBank.id == 0L) "Cofrinho criado." else "Cofrinho atualizado."
+        }
+    }
+
+    fun deletePiggyBank(piggyBank: PiggyBankEntity) {
+        viewModelScope.launch {
+            repository.deletePiggyBank(piggyBank)
+            snackbarMessage.value = "Cofrinho removido."
+        }
+    }
+
+    fun adjustPiggyBank(piggyBank: PiggyBankEntity, deltaCents: Long, note: String) {
+        viewModelScope.launch {
+            repository.adjustPiggyBankAmount(piggyBank, deltaCents, note)
+            snackbarMessage.value = if (deltaCents > 0) {
+                "Aporte de ${BrazilianFormatters.formatBrl(deltaCents)} registrado!"
+            } else {
+                "Resgate de ${BrazilianFormatters.formatBrl(-deltaCents)} registrado."
+            }
+        }
+    }
+
+    fun saveBill(bill: BillEntity) {
+        viewModelScope.launch {
+            repository.saveBill(bill)
+            snackbarMessage.value = if (bill.id == 0L) "Conta a pagar cadastrada." else "Conta a pagar atualizada."
+        }
+    }
+
+    fun deleteBill(bill: BillEntity) {
+        viewModelScope.launch {
+            repository.deleteBill(bill)
+            snackbarMessage.value = "Conta a pagar removida."
+        }
+    }
+
+    fun payBill(bill: BillEntity, amountCents: Long, accountId: Long, epochDay: Long) {
+        viewModelScope.launch {
+            repository.payBill(bill, amountCents, accountId, epochDay)
+            snackbarMessage.value = "Pagamento de ${bill.name} lançado no extrato!"
+        }
+    }
+
+    fun saveRecurrence(recurrence: RecurrenceEntity) {
+        viewModelScope.launch {
+            repository.saveRecurrence(recurrence)
+            snackbarMessage.value = if (recurrence.id == 0L) "Recorrência criada." else "Recorrência atualizada."
+        }
+    }
+
+    fun deleteRecurrence(recurrence: RecurrenceEntity) {
+        viewModelScope.launch {
+            repository.deleteRecurrence(recurrence)
+            snackbarMessage.value = "Recorrência removida."
+        }
+    }
+
+    fun toggleRecurrenceActive(recurrence: RecurrenceEntity) {
+        viewModelScope.launch {
+            repository.saveRecurrence(recurrence.copy(active = !recurrence.active))
+            snackbarMessage.value = if (!recurrence.active) "Recorrência ativada." else "Recorrência pausada."
+        }
+    }
+
+    fun triggerRecurrenceNow(recurrence: RecurrenceEntity) {
+        viewModelScope.launch {
+            repository.triggerRecurrenceNow(recurrence)
+            snackbarMessage.value = "Transação '${recurrence.title}' lançada agora!"
+        }
+    }
+
+    fun saveTag(tag: TagEntity) {
+        viewModelScope.launch {
+            repository.saveTag(tag)
+            snackbarMessage.value = "Tag #${tag.name.trim().removePrefix("#").lowercase()} salva."
+        }
+    }
+
+    fun deleteTag(tag: TagEntity) {
+        viewModelScope.launch {
+            repository.deleteTag(tag)
+            snackbarMessage.value = "Tag removida."
+        }
+    }
+
+    class Factory(private val repository: FireflyRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return FireflyViewModel(repository) as T
+        }
+    }
+}

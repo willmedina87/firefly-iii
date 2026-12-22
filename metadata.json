@@ -1,0 +1,8 @@
+{
+  "name": "Julius",
+  "description": "Julius: gerenciador financeiro pessoal offline em Português do Brasil com moeda Real (R$), cartões Nubank e Inter, contas, transações, orçamentos mensais, cofrinhos, contas a pagar, recorrências, tags, relatórios e exportação em PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

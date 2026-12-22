@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Julius</string>
+    <string name="nav_dashboard">Início</string>
+    <string name="nav_transactions">Extrato</string>
+    <string name="nav_planning">Planejar</string>
+    <string name="nav_reports">Relatórios</string>
+    <string name="nav_more">Mais</string>
+    <string name="action_new_transaction">Nova transação</string>
+    <string name="currency_code">BRL</string>
+    <string name="currency_symbol">R$</string>
+    <string name="empty_transactions_title">Nenhuma transação neste mês</string>
+    <string name="empty_transactions_desc">Suas contas e categorias brasileiras já estão prontas. Toque no botão + para registrar seu primeiro Pix, compra ou salário em R$.</string>
+    <string name="cd_app_logo">Logotipo Julius</string>
+    <string name="cd_empty_illustration">Ilustração de cofrinho e moedas em Real</string>
+    <string name="cd_previous_month">Mês anterior</string>
+    <string name="cd_next_month">Próximo mês</string>
+    <string name="cd_add_transaction">Adicionar nova transação</string>
+    <string name="cd_edit_item">Editar item</string>
+    <string name="cd_delete_item">Excluir item</string>
+    <string name="cd_close_dialog">Fechar</string>
+</resources>

@@ -1,0 +1,619 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Pix
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.model.AccountEntity
+import com.example.data.model.CardBrand
+import com.example.data.model.TransactionDisplay
+import com.example.data.model.TransactionType
+import com.example.ui.theme.ExpenseCoral
+import com.example.ui.theme.ExpenseCoralSoft
+import com.example.ui.theme.FireflyAmber
+import com.example.ui.theme.FireflyAmberContainer
+import com.example.ui.theme.IncomeGreen
+import com.example.ui.theme.IncomeGreenSoft
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.OnFireflyAmberContainer
+import com.example.ui.theme.PresetColorPalette
+import com.example.ui.theme.TransferBlue
+import com.example.ui.theme.TransferBlueSoft
+import com.example.util.BrazilianFormatters
+import java.time.YearMonth
+
+object IconRegistry {
+    val categoryIconKeys = listOf(
+        "shopping_cart", "restaurant", "directions_car", "home",
+        "local_hospital", "movie", "school", "shopping_bag",
+        "work", "bolt", "trending_up", "category"
+    )
+
+    fun iconFor(key: String?): ImageVector = when (key) {
+        "pix" -> Icons.Filled.Pix
+        "credit_card" -> Icons.Filled.CreditCard
+        "wallet" -> Icons.Filled.AccountBalanceWallet
+        "savings" -> Icons.Filled.Savings
+        "shopping_cart" -> Icons.Filled.ShoppingCart
+        "restaurant" -> Icons.Filled.Restaurant
+        "directions_car" -> Icons.Filled.DirectionsCar
+        "home" -> Icons.Filled.Home
+        "local_hospital" -> Icons.Filled.LocalHospital
+        "movie" -> Icons.Filled.Movie
+        "school" -> Icons.Filled.School
+        "shopping_bag" -> Icons.Filled.ShoppingBag
+        "work" -> Icons.Filled.Work
+        "bolt" -> Icons.Filled.Bolt
+        "trending_up" -> Icons.Filled.TrendingUp
+        "transfer" -> Icons.Filled.SwapHoriz
+        "account_balance" -> Icons.Filled.AccountBalance
+        else -> Icons.Filled.Category
+    }
+}
+
+@Composable
+fun AccountBrandBadge(
+    account: AccountEntity,
+    size: Dp = 40.dp,
+    modifier: Modifier = Modifier
+) {
+    when (account.cardBrand) {
+        CardBrand.NUBANK -> {
+            Image(
+                painter = painterResource(id = R.drawable.ic_card_nubank),
+                contentDescription = "Cartão Nubank",
+                modifier = modifier
+                    .size(size)
+                    .clip(RoundedCornerShape(10.dp)),
+                contentScale = ContentScale.Fit
+            )
+        }
+        CardBrand.INTER -> {
+            Image(
+                painter = painterResource(id = R.drawable.ic_card_inter),
+                contentDescription = "Cartão Inter",
+                modifier = modifier
+                    .size(size)
+                    .clip(RoundedCornerShape(10.dp)),
+                contentScale = ContentScale.Fit
+            )
+        }
+        else -> {
+            val accent = Color(account.colorHex)
+            Box(
+                modifier = modifier
+                    .size(size)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = IconRegistry.iconFor(account.iconKey),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(size * 0.54f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CardBrandIconPreview(
+    brand: CardBrand,
+    size: Dp = 32.dp
+) {
+    when (brand) {
+        CardBrand.NUBANK -> Image(
+            painter = painterResource(id = R.drawable.ic_card_nubank),
+            contentDescription = "Nubank",
+            modifier = Modifier
+                .size(size)
+                .clip(RoundedCornerShape(8.dp))
+        )
+        CardBrand.INTER -> Image(
+            painter = painterResource(id = R.drawable.ic_card_inter),
+            contentDescription = "Inter",
+            modifier = Modifier
+                .size(size)
+                .clip(RoundedCornerShape(8.dp))
+        )
+        else -> Box(
+            modifier = Modifier
+                .size(size)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(brand.brandColorHex).copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.CreditCard,
+                contentDescription = brand.labelPt,
+                tint = Color(brand.brandColorHex),
+                modifier = Modifier.size(size * 0.6f)
+            )
+        }
+    }
+}
+
+@Composable
+fun BrlAmountText(
+    cents: Long,
+    modifier: Modifier = Modifier,
+    showPlusSign: Boolean = false,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    style: TextStyle = MaterialTheme.typography.titleMedium,
+    fontWeight: FontWeight = FontWeight.Bold
+) {
+    Text(
+        text = BrazilianFormatters.formatBrl(cents, showPlusSign = showPlusSign),
+        modifier = modifier,
+        color = color,
+        style = style.copy(
+            fontFamily = JetBrainsMonoFamily,
+            fontWeight = fontWeight
+        ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+fun MonthSelectorBar(
+    yearMonth: YearMonth,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(
+                onClick = onPrevious,
+                modifier = Modifier.testTag("month_previous_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.cd_previous_month),
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            Text(
+                text = BrazilianFormatters.formatMonthYearBr(yearMonth),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("month_selector_label")
+            )
+            IconButton(
+                onClick = onNext,
+                modifier = Modifier.testTag("month_next_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.cd_next_month),
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SectionHeader(
+    title: String,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (actionLabel != null && onActionClick != null) {
+            TextButton(
+                onClick = onActionClick,
+                modifier = Modifier.testTag("section_action_${title.lowercase().replace(" ", "_")}")
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun TransactionRowItem(
+    item: TransactionDisplay,
+    onClick: () -> Unit,
+    onToggleSettled: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val tx = item.transaction
+    val today = BrazilianFormatters.currentEpochDay()
+    val (accentColor, badgeBg, signedCents, showPlus) = when (tx.type) {
+        TransactionType.INCOME -> Quad(IncomeGreen, IncomeGreenSoft, tx.amountCents, true)
+        TransactionType.EXPENSE -> Quad(ExpenseCoral, ExpenseCoralSoft, -tx.amountCents, false)
+        TransactionType.TRANSFER -> Quad(TransferBlue, TransferBlueSoft, tx.amountCents, false)
+    }
+
+    val iconTint = item.categoryColorHex?.let { Color(it) } ?: accentColor
+    val iconVector = if (tx.type == TransactionType.TRANSFER) {
+        Icons.Filled.SwapHoriz
+    } else {
+        IconRegistry.iconFor(item.categoryIconKey)
+    }
+
+    val isOverduePending = !tx.isSettled && tx.dueEpochDay < today
+    val statusDotColor = when {
+        tx.isSettled -> IncomeGreen
+        isOverduePending -> ExpenseCoral
+        else -> FireflyAmber
+    }
+    val statusLabel = when {
+        tx.isSettled -> "Efetivada"
+        isOverduePending -> "Vencida"
+        else -> "Pendente"
+    }
+    val statusBg = when {
+        tx.isSettled -> IncomeGreenSoft
+        isOverduePending -> ExpenseCoralSoft
+        else -> FireflyAmberContainer
+    }
+    val statusFg = when {
+        tx.isSettled -> IncomeGreen
+        isOverduePending -> ExpenseCoral
+        else -> OnFireflyAmberContainer
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag("transaction_item_${tx.id}"),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (item.sourceCardBrand == CardBrand.NUBANK || item.sourceCardBrand == CardBrand.INTER) {
+                CardBrandIconPreview(brand = item.sourceCardBrand, size = 44.dp)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (item.categoryColorHex != null) iconTint.copy(alpha = 0.13f) else badgeBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = iconVector,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(statusDotColor)
+                    )
+                    Text(
+                        text = tx.description,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                val categoryPath = listOfNotNull(item.categoryName, item.subcategoryName).joinToString(" › ")
+                val subtitle = when (tx.type) {
+                    TransactionType.TRANSFER -> "${item.sourceAccountName} → ${item.destinationAccountName.orEmpty()}"
+                    else -> listOf(categoryPath, item.sourceAccountName).filter { it.isNotBlank() }.joinToString(" • ")
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = statusBg,
+                        modifier = if (onToggleSettled != null) {
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(onClick = onToggleSettled)
+                                .testTag("toggle_settled_${tx.id}")
+                        } else Modifier
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusFg,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    item.tags.take(2).forEach { tag ->
+                        MiniTagPill(
+                            label = "#$tag",
+                            background = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Column(horizontalAlignment = Alignment.End) {
+                BrlAmountText(
+                    cents = signedCents,
+                    showPlusSign = showPlus,
+                    color = accentColor,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                val dateLabel = if (tx.dueEpochDay != tx.epochDay) {
+                    "Venc. ${BrazilianFormatters.formatDateShortBr(tx.dueEpochDay)}"
+                } else {
+                    BrazilianFormatters.formatDateShortBr(tx.epochDay)
+                }
+                Text(
+                    text = dateLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+@Composable
+fun MiniTagPill(
+    label: String,
+    background: Color,
+    contentColor: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = background
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun EmptyStateCard(
+    title: String,
+    description: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    showIllustration: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (showIllustration) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_empty_finance_1797956480107),
+                    contentDescription = stringResource(R.string.cd_empty_illustration),
+                    modifier = Modifier
+                        .height(132.dp)
+                        .clip(RoundedCornerShape(16.dp)),
+                    contentScale = ContentScale.Fit
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            if (actionLabel != null && onAction != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = onAction,
+                    modifier = Modifier.testTag("empty_state_action_button")
+                ) {
+                    Text(actionLabel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ColorPickerRow(
+    selectedColorHex: Long,
+    onColorSelected: (Long) -> Unit
+) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(PresetColorPalette) { hex ->
+            val selected = hex == selectedColorHex
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(hex))
+                    .border(
+                        width = if (selected) 3.dp else 1.dp,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.6f),
+                        shape = CircleShape
+                    )
+                    .clickable { onColorSelected(hex) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = "Cor selecionada",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ConfirmDeleteDialog(
+    title: String,
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = ExpenseCoral),
+                modifier = Modifier.testTag("confirm_delete_button")
+            ) {
+                Text("Excluir")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}

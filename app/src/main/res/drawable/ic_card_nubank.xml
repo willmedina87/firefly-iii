@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Nubank signature purple rounded badge -->
+    <path
+        android:fillColor="#820AD1"
+        android:pathData="M12,0 L36,0 A12,12 0 0,1 48,12 L48,36 A12,12 0 0,1 36,48 L12,48 A12,12 0 0,1 0,36 L0,12 A12,12 0 0,1 12,0 Z" />
+    <!-- Subtle inner sheen -->
+    <path
+        android:fillColor="#9B2CEB"
+        android:pathData="M12,0 L36,0 A12,12 0 0,1 48,12 L48,18 C36,12 18,14 0,22 L0,12 A12,12 0 0,1 12,0 Z" />
+    <!-- Stylized geometric 'n' -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M11.5,31.5 L11.5,20.5 C11.5,17.5 14,15.5 16.8,15.5 C19.6,15.5 22,17.5 22,20.5 L22,31.5"
+        android:strokeWidth="3.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Stylized geometric 'u' -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M26,16 L26,27 C26,30 28.4,32 31.2,32 C34,32 36.5,30 36.5,27 L36.5,16"
+        android:strokeWidth="3.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
