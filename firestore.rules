@@ -1,0 +1,323 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidMemberUids(list) {
+      return list is list && list.size() >= 1 && list.size() <= 6 && list[0] is string;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidId(data.activeLedgerId) &&
+             isValidId(data.personalLedgerId) &&
+             (!('displayName' in data) || data.displayName == null || (data.displayName is string && data.displayName.size() <= 120)) &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 200)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLedger(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             isValidMemberUids(data.memberUids) &&
+             data.ownerId in data.memberUids &&
+             data.memberNames is map && data.memberNames.size() <= 6 &&
+             isValidInviteCode(data.inviteCode) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInvite(data) {
+      return isValidId(data.ledgerId) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.ledgerName is string && data.ledgerName.size() >= 1 && data.ledgerName.size() <= 80 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransaction(data) {
+      return isValidId(data.ledgerId) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidMemberUids(data.memberUids) &&
+             data.localId is int && data.localId > 0 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 200 &&
+             data.amountCents is int && data.amountCents > 0 && data.amountCents <= 999999999999 &&
+             data.type in ['EXPENSE', 'INCOME', 'TRANSFER'] &&
+             data.epochDay is int &&
+             data.dueEpochDay is int &&
+             data.settled is bool &&
+             (!('settledEpochDay' in data) || data.settledEpochDay == null || data.settledEpochDay is int) &&
+             data.launchNature in ['VARIABLE', 'FIXED', 'INSTALLMENT'] &&
+             (!('installmentIndex' in data) || data.installmentIndex == null || (data.installmentIndex is int && data.installmentIndex >= 1 && data.installmentIndex <= 120)) &&
+             (!('installmentTotal' in data) || data.installmentTotal == null || (data.installmentTotal is int && data.installmentTotal >= 1 && data.installmentTotal <= 120)) &&
+             data.sourceAccountId is int && data.sourceAccountId > 0 &&
+             (!('destinationAccountId' in data) || data.destinationAccountId == null || data.destinationAccountId is int) &&
+             (!('categoryId' in data) || data.categoryId == null || data.categoryId is int) &&
+             (!('subcategoryId' in data) || data.subcategoryId == null || data.subcategoryId is int) &&
+             (!('budgetId' in data) || data.budgetId == null || data.budgetId is int) &&
+             (!('billId' in data) || data.billId == null || data.billId is int) &&
+             (!('recurrenceId' in data) || data.recurrenceId == null || data.recurrenceId is int) &&
+             data.tagsCsv is string && data.tagsCsv.size() <= 300 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.createdAtMillis is int &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLedgerEntity(data) {
+      return isValidId(data.ledgerId) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidMemberUids(data.memberUids) &&
+             data.localId is int && data.localId > 0 &&
+             data.kind in ['ACCOUNT', 'CATEGORY', 'SUBCATEGORY', 'BUDGET', 'PIGGY_BANK', 'PIGGY_EVENT', 'BILL', 'RECURRENCE', 'TAG'] &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+             data.payload is map && data.payload.size() <= 20 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. Private User Profile (strictly isolated PII)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'activeLedgerId', 'personalLedgerId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'activeLedgerId', 'personalLedgerId', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().personalLedgerId == existing().personalLedgerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'activeLedgerId', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 2. Non-enumerable Invite Code Lookup
+    match /invites/{inviteCode} {
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['ledgerId', 'ownerId', 'ledgerName', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ledgerId', 'ownerId', 'ledgerName', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidInvite(incoming()) &&
+                       exists(/databases/$(database)/documents/ledgers/$(incoming().ledgerId)) &&
+                       get(/databases/$(database)/documents/ledgers/$(incoming().ledgerId)).data.ownerId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       isValidInvite(incoming()) &&
+                       request.auth.uid == existing().ownerId &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().ledgerId == existing().ledgerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['ledgerName', 'active', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidInviteCode(inviteCode) && request.auth.uid == existing().ownerId;
+    }
+
+    // 3. Shared Financial Ledgers
+    match /ledgers/{ledgerId} {
+      allow get: if isSignedIn() && isValidId(ledgerId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(ledgerId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().memberUids == [request.auth.uid] &&
+                       incoming().keys().hasAll(['ownerId', 'name', 'memberUids', 'memberNames', 'inviteCode', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'name', 'memberUids', 'memberNames', 'inviteCode', 'createdAt', 'updatedAt']) &&
+                       isValidLedger(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(ledgerId) &&
+                       isValidLedger(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Owner updates metadata, invite code, or removes a member
+                         (
+                           request.auth.uid == existing().ownerId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'inviteCode', 'memberUids', 'memberNames', 'updatedAt'])
+                         ) ||
+                         // Action 2: Invited user joins via active invite code
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           (request.auth.uid in incoming().memberUids) &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'updatedAt']) &&
+                           exists(/databases/$(database)/documents/invites/$(existing().inviteCode)) &&
+                           get(/databases/$(database)/documents/invites/$(existing().inviteCode)).data.active == true &&
+                           get(/databases/$(database)/documents/invites/$(existing().inviteCode)).data.ledgerId == ledgerId
+                         ) ||
+                         // Action 3: Non-owner member leaves the shared ledger
+                         (
+                           (request.auth.uid in existing().memberUids) &&
+                           request.auth.uid != existing().ownerId &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           existing().memberUids.hasAll(incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(ledgerId) && request.auth.uid == existing().ownerId;
+
+      // 4. Synced Transactions Subcollection (denormalized memberUids for O(1) list queries)
+      match /transactions/{transactionId} {
+        allow get: if isSignedIn() && isValidId(ledgerId) && isValidId(transactionId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(ledgerId) &&
+                         isValidId(transactionId) &&
+                         incoming().ledgerId == ledgerId &&
+                         incoming().ownerId == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll([
+                           'ledgerId', 'ownerId', 'memberUids', 'localId', 'description',
+                           'amountCents', 'type', 'epochDay', 'dueEpochDay', 'settled',
+                           'launchNature', 'sourceAccountId', 'tagsCsv', 'notes',
+                           'createdAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'ledgerId', 'ownerId', 'memberUids', 'localId', 'description',
+                           'amountCents', 'type', 'epochDay', 'dueEpochDay', 'settled',
+                           'settledEpochDay', 'launchNature', 'installmentIndex', 'installmentTotal',
+                           'sourceAccountId', 'destinationAccountId', 'categoryId', 'subcategoryId',
+                           'budgetId', 'billId', 'recurrenceId', 'tagsCsv', 'notes',
+                           'createdAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTransaction(incoming()) &&
+                         exists(/databases/$(database)/documents/ledgers/$(ledgerId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/ledgers/$(ledgerId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(ledgerId) &&
+                         isValidId(transactionId) &&
+                         isValidTransaction(incoming()) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().ledgerId == existing().ledgerId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action A: Member updates transaction fields
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'description', 'amountCents', 'type', 'epochDay', 'dueEpochDay',
+                               'settled', 'settledEpochDay', 'launchNature', 'installmentIndex',
+                               'installmentTotal', 'sourceAccountId', 'destinationAccountId',
+                               'categoryId', 'subcategoryId', 'budgetId', 'billId', 'recurrenceId',
+                               'tagsCsv', 'notes', 'updatedAt'
+                             ])
+                           ) ||
+                           // Action B: Member syncs memberUids from authoritative parent ledger
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                             incoming().memberUids == get(/databases/$(database)/documents/ledgers/$(ledgerId)).data.memberUids
+                           )
+                         );
+
+        allow delete: if isSignedIn() && isValidId(ledgerId) && isValidId(transactionId) && request.auth.uid in existing().memberUids;
+      }
+
+      // 5. Synced Catalog & Planning Entities Subcollection
+      match /entities/{entityId} {
+        allow get: if isSignedIn() && isValidId(ledgerId) && isValidId(entityId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(ledgerId) &&
+                         isValidId(entityId) &&
+                         incoming().ledgerId == ledgerId &&
+                         incoming().ownerId == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll([
+                           'ledgerId', 'ownerId', 'memberUids', 'localId', 'kind',
+                           'name', 'payload', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'ledgerId', 'ownerId', 'memberUids', 'localId', 'kind',
+                           'name', 'payload', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidLedgerEntity(incoming()) &&
+                         exists(/databases/$(database)/documents/ledgers/$(ledgerId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/ledgers/$(ledgerId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(ledgerId) &&
+                         isValidId(entityId) &&
+                         isValidLedgerEntity(incoming()) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().ledgerId == existing().ledgerId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().localId == existing().localId &&
+                         incoming().kind == existing().kind &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action A: Member updates entity name/payload
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'payload', 'updatedAt'])
+                           ) ||
+                           // Action B: Member syncs memberUids from authoritative parent ledger
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                             incoming().memberUids == get(/databases/$(database)/documents/ledgers/$(ledgerId)).data.memberUids
+                           )
+                         );
+
+        allow delete: if isSignedIn() && isValidId(ledgerId) && isValidId(entityId) && request.auth.uid in existing().memberUids;
+      }
+    }
+  }
+}

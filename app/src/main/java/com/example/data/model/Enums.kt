@@ -83,3 +83,10 @@ enum class ReportRange(val labelPt: String, val months: Int) {
     YEAR("12 meses", 12),
     CUSTOM("Personalizado", 0)
 }
+
+enum class CapturedNotificationStatus(val labelPt: String) {
+    PENDING("Pendente"),
+    APPROVED("Confirmada"),
+    DISMISSED("Ignorada")
+}
+

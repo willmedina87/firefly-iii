@@ -68,6 +68,7 @@ import com.example.ui.components.AccountBrandBadge
 import com.example.ui.components.BrlAmountText
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MonthSelectorBar
+import com.example.ui.components.PendingNotificationsBanner
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TransactionRowItem
 import com.example.ui.theme.EmeraldBright
@@ -94,6 +95,8 @@ fun DashboardScreen(
     onOpenTransactions: () -> Unit,
     onOpenPlanning: () -> Unit,
     onOpenAccounts: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    onOpenSync: () -> Unit,
     onQuickPayBill: (BillDisplay) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -131,8 +134,16 @@ fun DashboardScreen(
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        val syncSubtitle = when {
+                            uiState.cloudSyncStatus.isSharedWithPartner ->
+                                "Real (R$) • Compartilhado (${uiState.cloudSyncStatus.memberUids.size} aparelhos)"
+                            uiState.cloudSyncStatus.isConnected ->
+                                "Real (R$) • Nuvem sincronizada"
+                            else ->
+                                "Finanças pessoais • Real (R$)"
+                        }
                         Text(
-                            text = "Finanças pessoais • Real (R$) • Offline",
+                            text = syncSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -140,15 +151,32 @@ fun DashboardScreen(
                 }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onOpenSync)
+                        .testTag("dashboard_sync_badge")
                 ) {
                     Text(
-                        text = "BRL R$",
+                        text = if (uiState.cloudSyncStatus.isSharedWithPartner) {
+                            "${uiState.cloudSyncStatus.memberUids.size} sincronizados"
+                        } else {
+                            "Sincronizar"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
+            }
+        }
+
+        if (uiState.pendingNotifications.isNotEmpty()) {
+            item {
+                PendingNotificationsBanner(
+                    pendingCount = uiState.pendingNotifications.size,
+                    onReviewClick = onOpenNotifications
+                )
             }
         }
 

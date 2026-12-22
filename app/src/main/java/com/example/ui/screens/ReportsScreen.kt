@@ -61,6 +61,7 @@ import com.example.data.model.SettlementFilter
 import com.example.ui.FireflyUiState
 import com.example.ui.ReportFilterState
 import com.example.ui.components.AccountBrandBadge
+import com.example.ui.components.BrDateField
 import com.example.ui.components.BrlAmountText
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MonthSelectorBar
@@ -191,7 +192,7 @@ fun ReportsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedTextField(
+                    BrDateField(
                         value = customStartText,
                         onValueChange = { input ->
                             customStartText = input
@@ -199,15 +200,13 @@ fun ReportsScreen(
                                 onUpdateReportFilter { it.copy(customStartEpochDay = parsed) }
                             }
                         },
-                        label = { Text("De (DD/MM/AAAA)") },
-                        placeholder = { Text("01/01/2027") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        label = "De",
+                        placeholder = "01/01/2027",
                         modifier = Modifier
                             .weight(1f)
                             .testTag("report_start_date_input")
                     )
-                    OutlinedTextField(
+                    BrDateField(
                         value = customEndText,
                         onValueChange = { input ->
                             customEndText = input
@@ -215,10 +214,8 @@ fun ReportsScreen(
                                 onUpdateReportFilter { it.copy(customEndEpochDay = parsed) }
                             }
                         },
-                        label = { Text("Até (DD/MM/AAAA)") },
-                        placeholder = { Text("31/01/2027") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        label = "Até",
+                        placeholder = "31/01/2027",
                         modifier = Modifier
                             .weight(1f)
                             .testTag("report_end_date_input")

@@ -325,24 +325,22 @@ fun PdfExportDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedTextField(
+                        BrDateField(
                             value = startDateText,
                             onValueChange = { startDateText = it; dateError = null },
-                            label = { Text("De") },
-                            placeholder = { Text("01/01/2027") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            label = "De",
+                            placeholder = "01/01/2027",
+                            allowEmpty = true,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("pdf_filter_start_date")
                         )
-                        OutlinedTextField(
+                        BrDateField(
                             value = endDateText,
                             onValueChange = { endDateText = it; dateError = null },
-                            label = { Text("Até") },
-                            placeholder = { Text("31/01/2027") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            label = "Até",
+                            placeholder = "31/01/2027",
+                            allowEmpty = true,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("pdf_filter_end_date")

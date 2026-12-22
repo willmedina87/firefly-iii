@@ -602,12 +602,10 @@ fun RecurrenceEditorDialog(
                         }
                     }
                 }
-                OutlinedTextField(
+                BrDateField(
                     value = nextRunText,
                     onValueChange = { nextRunText = it; error = null },
-                    label = { Text("Próximo lançamento (DD/MM/AAAA)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    label = "Próximo lançamento",
                     modifier = Modifier.fillMaxWidth()
                 )
                 AccountDropdownField(

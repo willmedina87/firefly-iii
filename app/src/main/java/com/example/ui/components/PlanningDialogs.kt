@@ -184,13 +184,12 @@ fun PiggyBankEditorDialog(
                         onSelect = { accountId = it }
                     )
                 }
-                OutlinedTextField(
+                BrDateField(
                     value = targetDateText,
                     onValueChange = { targetDateText = it },
-                    label = { Text("Data alvo (DD/MM/AAAA, opcional)") },
-                    placeholder = { Text("31/12/2027") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    label = "Data alvo (opcional)",
+                    placeholder = "31/12/2027",
+                    allowEmpty = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Cor", style = MaterialTheme.typography.labelMedium)
@@ -369,12 +368,10 @@ fun BillEditorDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                BrDateField(
                     value = dueDateText,
                     onValueChange = { dueDateText = it; error = null },
-                    label = { Text("Próximo vencimento (DD/MM/AAAA)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    label = "Próximo vencimento",
                     modifier = Modifier.fillMaxWidth()
                 )
                 ExposedDropdownMenuBox(
@@ -498,12 +495,10 @@ fun PayBillDialog(
                     selectedAccountId = accountId,
                     onSelect = { accountId = it }
                 )
-                OutlinedTextField(
+                BrDateField(
                     value = dateText,
                     onValueChange = { dateText = it; error = null },
-                    label = { Text("Data do pagamento (DD/MM/AAAA)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    label = "Data do pagamento",
                     modifier = Modifier.fillMaxWidth()
                 )
                 error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ExpenseCoral) }

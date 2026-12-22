@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.cloud.CloudSyncStatus
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.AccountWithBalance
@@ -11,6 +12,7 @@ import com.example.data.model.BillEntity
 import com.example.data.model.BillStatus
 import com.example.data.model.BudgetEntity
 import com.example.data.model.BudgetProgress
+import com.example.data.model.CapturedNotificationEntity
 import com.example.data.model.CardBrand
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategorySpend
@@ -89,6 +91,8 @@ data class FireflyUiState(
     val bills: List<BillDisplay> = emptyList(),
     val recurrences: List<RecurrenceDisplay> = emptyList(),
     val tagSummaries: List<TagSummary> = emptyList(),
+    val pendingNotifications: List<CapturedNotificationEntity> = emptyList(),
+    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus(),
     val totalAssetsCents: Long = 0L,
     val totalLiabilitiesCents: Long = 0L,
     val netWorthCents: Long = 0L,
@@ -124,8 +128,14 @@ private data class ControlsBundle(
     val ready: Boolean
 )
 
+private data class SyncAndNotifBundle(
+    val pendingNotifications: List<CapturedNotificationEntity>,
+    val cloudSyncStatus: CloudSyncStatus
+)
+
 class FireflyViewModel(
-    private val repository: FireflyRepository
+    private val repository: FireflyRepository,
+    @Suppress("unused") private val currentUserId: String
 ) : ViewModel() {
 
     private val selectedYearMonth = MutableStateFlow(BrazilianFormatters.currentYearMonth())
@@ -136,7 +146,10 @@ class FireflyViewModel(
 
     init {
         viewModelScope.launch {
-            repository.initializeBrazilianPresetsIfNeeded()
+            val syncResult = repository.bootstrapCloudSync()
+            if (syncResult.isFailure) {
+                repository.initializeBrazilianPresetsIfNeeded()
+            }
             val generated = repository.processDueRecurrences()
             if (generated > 0) {
                 snackbarMessage.value = if (generated == 1) {
@@ -147,6 +160,15 @@ class FireflyViewModel(
             }
             isReady.value = true
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        repository.stopCloudSync()
+    }
+
+    fun prepareSignOut() {
+        repository.stopCloudSync()
     }
 
     private val coreFlow = combine(
@@ -179,12 +201,20 @@ class FireflyViewModel(
         ControlsBundle(ym, rFilter, filter, snack, ready)
     }
 
+    private val syncAndNotifFlow = combine(
+        repository.pendingNotifications,
+        repository.cloudSyncStatus
+    ) { pendingNotifs, syncStatus ->
+        SyncAndNotifBundle(pendingNotifs, syncStatus)
+    }
+
     val uiState: StateFlow<FireflyUiState> = combine(
         coreFlow,
         planningFlow,
-        controlsFlow
-    ) { core, planning, controls ->
-        buildUiState(core, planning, controls)
+        controlsFlow,
+        syncAndNotifFlow
+    ) { core, planning, controls, syncNotif ->
+        buildUiState(core, planning, controls, syncNotif)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -194,7 +224,8 @@ class FireflyViewModel(
     private fun buildUiState(
         core: CoreDataBundle,
         planning: PlanningDataBundle,
-        controls: ControlsBundle
+        controls: ControlsBundle,
+        syncNotif: SyncAndNotifBundle
     ): FireflyUiState {
         val (monthStart, monthEnd) = BrazilianFormatters.yearMonthBounds(controls.yearMonth)
         val today = BrazilianFormatters.currentEpochDay()
@@ -211,7 +242,6 @@ class FireflyViewModel(
             )
         }
 
-        // Compute live account balances & credit card invoice / limit availability
         val accountsWithBalance = core.accounts.map { acc ->
             var balance = acc.initialBalanceCents
             var mIncome = 0L
@@ -312,7 +342,6 @@ class FireflyViewModel(
             .filter { it.transaction.type == TransactionType.EXPENSE }
             .sumOf { it.transaction.amountCents }
 
-        // Extrato filter
         val filter = controls.filter
         val ledgerCriteria = UnifiedFilterCriteria(
             query = filter.query,
@@ -326,7 +355,6 @@ class FireflyViewModel(
         )
         val filteredTx = applyUnifiedFilter(allTxDisplays, ledgerCriteria)
 
-        // Budgets progress for selected month
         val daysLeftInMonth = run {
             val todayDate = LocalDate.now()
             if (YearMonth.from(todayDate) == controls.yearMonth) {
@@ -353,7 +381,6 @@ class FireflyViewModel(
             )
         }
 
-        // Piggy banks
         val eventsByPiggy = planning.piggyEvents.groupBy { it.piggyBankId }
         val piggyDisplays = planning.piggyBanks.map { pb ->
             val ratio = if (pb.targetAmountCents > 0L) {
@@ -368,7 +395,6 @@ class FireflyViewModel(
             )
         }
 
-        // Bills
         val billDisplays = planning.bills.map { bill ->
             val daysUntil = bill.nextDueEpochDay - today
             val paidThisMonth = bill.lastPaidEpochDay != null && bill.lastPaidEpochDay in monthStart..monthEnd
@@ -388,7 +414,6 @@ class FireflyViewModel(
             )
         }
 
-        // Recurrences
         val recurrenceDisplays = planning.recurrences.map { rec ->
             RecurrenceDisplay(
                 recurrence = rec,
@@ -399,7 +424,6 @@ class FireflyViewModel(
             )
         }
 
-        // Tags summary
         val tagSummaries = planning.tags.map { tag ->
             val matching = allTxDisplays.filter { it.tags.contains(tag.name) }
             TagSummary(
@@ -412,7 +436,6 @@ class FireflyViewModel(
             )
         }
 
-        // Reports with full unified filters (description, custom period, tag, settled/pending, account, category)
         val rf = controls.reportFilter
         val (repStart, repEnd) = if (rf.range == ReportRange.CUSTOM) {
             (rf.customStartEpochDay ?: monthStart) to (rf.customEndEpochDay ?: monthEnd)
@@ -440,7 +463,6 @@ class FireflyViewModel(
         val reportExpenseMetrics = FireflyPdfExporter.computeMetrics(reportExpenses)
         val reportIncomeMetrics = FireflyPdfExporter.computeMetrics(reportIncomes)
 
-        // Build Monthly Cash Flow buckets covering repStart..repEnd
         val startYm = YearMonth.from(LocalDate.ofEpochDay(repStart))
         val endYm = YearMonth.from(LocalDate.ofEpochDay(repEnd))
         val cashFlowSeries = buildList {
@@ -502,6 +524,8 @@ class FireflyViewModel(
             bills = billDisplays,
             recurrences = recurrenceDisplays,
             tagSummaries = tagSummaries,
+            pendingNotifications = syncNotif.pendingNotifications,
+            cloudSyncStatus = syncNotif.cloudSyncStatus,
             totalAssetsCents = totalAssets,
             totalLiabilitiesCents = totalLiabilities,
             netWorthCents = netWorth,
@@ -578,6 +602,77 @@ class FireflyViewModel(
     fun clearSnackbar() {
         snackbarMessage.value = null
     }
+
+    // --- Cloud Sync Actions ---
+
+    fun joinByInviteCode(code: String) {
+        viewModelScope.launch {
+            val result = repository.joinLedgerByInviteCode(code)
+            snackbarMessage.value = result.fold(
+                onSuccess = { it },
+                onFailure = { it.localizedMessage ?: "Não foi possível conectar com este código." }
+            )
+        }
+    }
+
+    fun regenerateInviteCode() {
+        viewModelScope.launch {
+            val result = repository.regenerateInviteCode()
+            snackbarMessage.value = result.fold(
+                onSuccess = { "Novo código gerado: $it" },
+                onFailure = { it.localizedMessage ?: "Erro ao gerar novo código." }
+            )
+        }
+    }
+
+    fun leaveSharedLedger() {
+        viewModelScope.launch {
+            val result = repository.leaveSharedLedger()
+            snackbarMessage.value = result.fold(
+                onSuccess = { it },
+                onFailure = { it.localizedMessage ?: "Não foi possível sair do espaço compartilhado." }
+            )
+        }
+    }
+
+    // --- Notification Review Queue Actions ---
+
+    fun approveNotification(
+        item: CapturedNotificationEntity,
+        overrideAccountId: Long? = null,
+        overrideCategoryId: Long? = null
+    ) {
+        viewModelScope.launch {
+            repository.approveCapturedNotification(item, overrideAccountId, overrideCategoryId)
+            snackbarMessage.value = "Lançamento '${item.parsedDescription}' confirmado em R$!"
+        }
+    }
+
+    fun markNotificationApproved(notificationId: Long) {
+        viewModelScope.launch {
+            repository.markCapturedNotificationApproved(notificationId)
+        }
+    }
+
+    fun dismissNotification(notificationId: Long) {
+        viewModelScope.launch {
+            repository.dismissCapturedNotification(notificationId)
+            snackbarMessage.value = "Notificação ignorada."
+        }
+    }
+
+    fun simulateNotification(sourceKey: String, title: String, body: String) {
+        viewModelScope.launch {
+            val ok = repository.simulateBankNotification(sourceKey, title, body)
+            snackbarMessage.value = if (ok) {
+                "Notificação de teste enviada para a fila de revisão!"
+            } else {
+                "O texto simulado não continha um valor em R$ reconhecível."
+            }
+        }
+    }
+
+    // --- Core Financial CRUD ---
 
     fun saveAccount(account: AccountEntity) {
         viewModelScope.launch {
@@ -754,10 +849,13 @@ class FireflyViewModel(
         }
     }
 
-    class Factory(private val repository: FireflyRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: FireflyRepository,
+        private val currentUserId: String
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return FireflyViewModel(repository) as T
+            return FireflyViewModel(repository, currentUserId) as T
         }
     }
 }

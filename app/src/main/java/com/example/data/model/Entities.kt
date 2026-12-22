@@ -130,3 +130,23 @@ data class TagEntity(
     val name: String,
     val colorHex: Long = 0xFF0B6E53
 )
+
+@Entity(tableName = "captured_notifications")
+data class CapturedNotificationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sourcePackage: String,
+    val sourceName: String,
+    val rawTitle: String,
+    val rawBody: String,
+    val parsedDescription: String,
+    val parsedAmountCents: Long,
+    val parsedType: TransactionType,
+    val parsedEpochDay: Long,
+    val suggestedAccountId: Long? = null,
+    val suggestedCategoryId: Long? = null,
+    val suggestedInstallments: Int = 1,
+    val status: CapturedNotificationStatus = CapturedNotificationStatus.PENDING,
+    val dedupHash: String,
+    val receivedAtMillis: Long = System.currentTimeMillis()
+)
+

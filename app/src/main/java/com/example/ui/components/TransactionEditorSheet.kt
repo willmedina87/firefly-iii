@@ -80,7 +80,7 @@ fun TransactionEditorSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val isEditing = initialTransaction != null
+    val isEditing = initialTransaction != null && initialTransaction.id != 0L
 
     var type by remember { mutableStateOf(initialTransaction?.type ?: initialType) }
     var description by remember { mutableStateOf(initialTransaction?.description ?: "") }
@@ -390,28 +390,24 @@ fun TransactionEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(
+                BrDateField(
                     value = dateText,
                     onValueChange = {
                         dateText = it
                         errorMessage = null
                         maybeSyncCardDueDate(sourceAccountId, it)
                     },
-                    label = { Text("Lançamento") },
-                    placeholder = { Text("DD/MM/AAAA") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    label = "Lançamento",
+                    calendarButtonTestTag = "tx_date_calendar_button",
                     modifier = Modifier
                         .weight(1f)
                         .testTag("tx_date_input")
                 )
-                OutlinedTextField(
+                BrDateField(
                     value = dueDateText,
                     onValueChange = { dueDateText = it; errorMessage = null },
-                    label = { Text("Vencimento") },
-                    placeholder = { Text("DD/MM/AAAA") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    label = "Vencimento",
+                    calendarButtonTestTag = "tx_due_date_calendar_button",
                     modifier = Modifier
                         .weight(1f)
                         .testTag("tx_due_date_input")
@@ -453,12 +449,12 @@ fun TransactionEditorSheet(
                         )
                     }
                     if (isSettled) {
-                        OutlinedTextField(
+                        BrDateField(
                             value = settledDateText,
                             onValueChange = { settledDateText = it; errorMessage = null },
-                            label = { Text("Data de efetivação (DD/MM/AAAA)") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            label = "Data de efetivação",
+                            shapeRadiusDp = 12,
+                            calendarButtonTestTag = "tx_settled_date_calendar_button",
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

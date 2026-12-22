@@ -26,6 +26,8 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +63,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.data.model.AccountEntity
+import com.example.data.model.AccountType
 import com.example.data.model.BillDisplay
+import com.example.data.model.CapturedNotificationEntity
+import com.example.data.model.LaunchNature
 import com.example.data.model.PdfReportTemplate
 import com.example.data.model.ReportRange
 import com.example.data.model.TransactionEntity
@@ -114,7 +119,8 @@ private data class PdfExportModalState(
 
 @Composable
 fun FireflyApp(
-    viewModel: FireflyViewModel
+    viewModel: FireflyViewModel,
+    onSignOut: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
@@ -124,6 +130,7 @@ fun FireflyApp(
 
     var showTransactionSheet by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var editingFromNotificationId by remember { mutableStateOf<Long?>(null) }
     var defaultNewTxType by remember { mutableStateOf(TransactionType.EXPENSE) }
 
     var quickEditingAccount by remember { mutableStateOf<AccountEntity?>(null) }
@@ -202,14 +209,23 @@ fun FireflyApp(
                     navItems.forEach { item ->
                         val selected = currentDestination?.hasRoute(item.route::class) == true
                         val label = stringResource(item.labelRes)
+                        val pendingBadgeCount = if (item.route == MoreRoute) uiState.pendingNotifications.size else 0
                         NavigationRailItem(
                             selected = selected,
                             onClick = { navigateTopLevel(item.route) },
                             icon = {
-                                Icon(
-                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                    contentDescription = label
-                                )
+                                BadgedBox(
+                                    badge = {
+                                        if (pendingBadgeCount > 0) {
+                                            Badge { Text(pendingBadgeCount.coerceAtMost(99).toString()) }
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = label
+                                    )
+                                }
                             },
                             label = { Text(label) },
                             modifier = Modifier.testTag(item.testTag)
@@ -226,6 +242,7 @@ fun FireflyApp(
                 floatingActionButton = {
                     FloatingActionButton(
                         onClick = {
+                            editingFromNotificationId = null
                             editingTransaction = null
                             defaultNewTxType = TransactionType.EXPENSE
                             showTransactionSheet = true
@@ -250,14 +267,23 @@ fun FireflyApp(
                             navItems.forEach { item ->
                                 val selected = currentDestination?.hasRoute(item.route::class) == true
                                 val label = stringResource(item.labelRes)
+                                val pendingBadgeCount = if (item.route == MoreRoute) uiState.pendingNotifications.size else 0
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { navigateTopLevel(item.route) },
                                     icon = {
-                                        Icon(
-                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                            contentDescription = label
-                                        )
+                                        BadgedBox(
+                                            badge = {
+                                                if (pendingBadgeCount > 0) {
+                                                    Badge { Text(pendingBadgeCount.coerceAtMost(99).toString()) }
+                                                }
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                                contentDescription = label
+                                            )
+                                        }
                                     },
                                     label = { Text(label, maxLines = 1) },
                                     modifier = Modifier.testTag(item.testTag)
@@ -286,11 +312,13 @@ fun FireflyApp(
                                 onPreviousMonth = viewModel::previousMonth,
                                 onNextMonth = viewModel::nextMonth,
                                 onQuickNewTransaction = { type ->
+                                    editingFromNotificationId = null
                                     editingTransaction = null
                                     defaultNewTxType = type
                                     showTransactionSheet = true
                                 },
                                 onEditTransaction = { txDisplay ->
+                                    editingFromNotificationId = null
                                     editingTransaction = txDisplay.transaction
                                     defaultNewTxType = txDisplay.transaction.type
                                     showTransactionSheet = true
@@ -301,6 +329,14 @@ fun FireflyApp(
                                 onOpenPlanning = { navigateTopLevel(PlanningRoute) },
                                 onOpenAccounts = {
                                     moreInitialTab = 0
+                                    navigateTopLevel(MoreRoute)
+                                },
+                                onOpenNotifications = {
+                                    moreInitialTab = 4
+                                    navigateTopLevel(MoreRoute)
+                                },
+                                onOpenSync = {
+                                    moreInitialTab = 5
                                     navigateTopLevel(MoreRoute)
                                 },
                                 onQuickPayBill = { bill -> quickPayingBill = bill }
@@ -315,12 +351,14 @@ fun FireflyApp(
                                 onUpdateFilter = viewModel::updateFilter,
                                 onClearFilters = viewModel::clearFilters,
                                 onEditTransaction = { txDisplay ->
+                                    editingFromNotificationId = null
                                     editingTransaction = txDisplay.transaction
                                     defaultNewTxType = txDisplay.transaction.type
                                     showTransactionSheet = true
                                 },
                                 onToggleSettled = viewModel::toggleTransactionSettled,
                                 onNewTransaction = { type ->
+                                    editingFromNotificationId = null
                                     editingTransaction = null
                                     defaultNewTxType = type
                                     showTransactionSheet = true
@@ -346,6 +384,10 @@ fun FireflyApp(
                                             type = f.type
                                         )
                                     )
+                                },
+                                onOpenNotifications = {
+                                    moreInitialTab = 4
+                                    navigateTopLevel(MoreRoute)
                                 }
                             )
                         }
@@ -427,7 +469,23 @@ fun FireflyApp(
                                         it.copy(tag = tag, accountId = null, onlySelectedMonth = false)
                                     }
                                     navigateTopLevel(TransactionsRoute)
-                                }
+                                },
+                                onApproveNotification = { item ->
+                                    viewModel.approveNotification(item)
+                                },
+                                onEditNotificationBeforeApprove = { item ->
+                                    editingFromNotificationId = item.id
+                                    editingTransaction = buildDraftFromCapturedNotification(item, uiState.rawAccounts)
+                                    defaultNewTxType = item.parsedType
+                                    showTransactionSheet = true
+                                },
+                                onDismissNotification = viewModel::dismissNotification,
+                                onSimulateNotification = viewModel::simulateNotification,
+                                onJoinByInviteCode = viewModel::joinByInviteCode,
+                                onRegenerateInviteCode = viewModel::regenerateInviteCode,
+                                onLeaveSharedLedger = viewModel::leaveSharedLedger,
+                                onShowMessage = viewModel::showMessage,
+                                onSignOut = onSignOut
                             )
                         }
                     }
@@ -453,15 +511,23 @@ fun FireflyApp(
             },
             onSave = { tx, installmentCount ->
                 viewModel.saveTransaction(tx, installmentCount)
+                editingFromNotificationId?.let { notifId ->
+                    viewModel.markNotificationApproved(notifId)
+                }
+                editingFromNotificationId = null
                 showTransactionSheet = false
             },
-            onDelete = if (editingTransaction != null) {
+            onDelete = if (editingTransaction != null && editingTransaction?.id != 0L) {
                 { tx ->
                     viewModel.deleteTransaction(tx)
+                    editingFromNotificationId = null
                     showTransactionSheet = false
                 }
             } else null,
-            onDismiss = { showTransactionSheet = false }
+            onDismiss = {
+                editingFromNotificationId = null
+                showTransactionSheet = false
+            }
         )
     }
 
@@ -524,3 +590,52 @@ fun FireflyApp(
         )
     }
 }
+
+private fun buildDraftFromCapturedNotification(
+    item: CapturedNotificationEntity,
+    accounts: List<AccountEntity>
+): TransactionEntity {
+    val chosenAccount = item.suggestedAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
+        ?: accounts.firstOrNull()
+    val isCard = chosenAccount?.type == AccountType.CREDIT_CARD
+    val dueDay = if (isCard) {
+        BrazilianFormatters.calculateCardDueEpochDay(
+            purchaseEpochDay = item.parsedEpochDay,
+            closingDay = chosenAccount?.closingDay,
+            dueDay = chosenAccount?.dueDay
+        )
+    } else {
+        item.parsedEpochDay
+    }
+    val installments = item.suggestedInstallments.coerceAtLeast(1)
+    val nature = if (installments > 1) LaunchNature.INSTALLMENT else LaunchNature.VARIABLE
+    val amountPerInstallment = if (installments > 1) {
+        (item.parsedAmountCents / installments).coerceAtLeast(1L)
+    } else {
+        item.parsedAmountCents
+    }
+    val tags = buildList {
+        if (item.rawBody.contains("pix", ignoreCase = true) || item.rawTitle.contains("pix", ignoreCase = true)) {
+            add("pix")
+        }
+        if (installments > 1) add("parcelado")
+    }.joinToString(",")
+
+    return TransactionEntity(
+        id = 0L,
+        description = item.parsedDescription,
+        amountCents = amountPerInstallment,
+        type = item.parsedType,
+        epochDay = item.parsedEpochDay,
+        dueEpochDay = dueDay,
+        isSettled = !isCard,
+        settledEpochDay = if (!isCard) item.parsedEpochDay else null,
+        launchNature = nature,
+        installmentTotal = if (installments > 1) installments else null,
+        sourceAccountId = chosenAccount?.id ?: 0L,
+        categoryId = item.suggestedCategoryId,
+        tagsCsv = tags,
+        notes = "Capturado via notificação (${item.sourceName}): ${item.rawBody.take(180)}"
+    )
+}
+

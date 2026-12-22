@@ -44,9 +44,11 @@ import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.ui.FireflyUiState
 import com.example.ui.TransactionFilterState
+import com.example.ui.components.BrDateField
 import com.example.ui.components.BrlAmountText
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MonthSelectorBar
+import com.example.ui.components.PendingNotificationsBanner
 import com.example.ui.components.TransactionRowItem
 import com.example.ui.theme.ExpenseCoral
 import com.example.ui.theme.IncomeGreen
@@ -63,6 +65,7 @@ fun TransactionsScreen(
     onToggleSettled: (TransactionEntity) -> Unit,
     onNewTransaction: (TransactionType) -> Unit,
     onOpenPdfExport: () -> Unit,
+    onOpenNotifications: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val filter = uiState.filter
@@ -133,6 +136,15 @@ fun TransactionsScreen(
             }
         }
 
+        if (uiState.pendingNotifications.isNotEmpty()) {
+            item {
+                PendingNotificationsBanner(
+                    pendingCount = uiState.pendingNotifications.size,
+                    onReviewClick = onOpenNotifications
+                )
+            }
+        }
+
         // Period mode toggle
         item {
             Row(
@@ -173,7 +185,7 @@ fun TransactionsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedTextField(
+                    BrDateField(
                         value = startDateText,
                         onValueChange = { input ->
                             startDateText = input
@@ -182,15 +194,14 @@ fun TransactionsScreen(
                                 onUpdateFilter { it.copy(startEpochDay = parsed) }
                             }
                         },
-                        label = { Text("De (DD/MM/AAAA)") },
-                        placeholder = { Text("01/01/2027") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        label = "De",
+                        placeholder = "01/01/2027",
+                        allowEmpty = true,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("transactions_start_date_input")
                     )
-                    OutlinedTextField(
+                    BrDateField(
                         value = endDateText,
                         onValueChange = { input ->
                             endDateText = input
@@ -199,10 +210,9 @@ fun TransactionsScreen(
                                 onUpdateFilter { it.copy(endEpochDay = parsed) }
                             }
                         },
-                        label = { Text("Até (DD/MM/AAAA)") },
-                        placeholder = { Text("31/01/2027") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        label = "Até",
+                        placeholder = "31/01/2027",
+                        allowEmpty = true,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("transactions_end_date_input")

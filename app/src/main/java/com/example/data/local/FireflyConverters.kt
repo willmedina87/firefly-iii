@@ -2,6 +2,7 @@ package com.example.data.local
 
 import androidx.room.TypeConverter
 import com.example.data.model.AccountType
+import com.example.data.model.CapturedNotificationStatus
 import com.example.data.model.CardBrand
 import com.example.data.model.CategoryScope
 import com.example.data.model.LaunchNature
@@ -50,4 +51,11 @@ class FireflyConverters {
     @TypeConverter
     fun toRecurrenceFrequency(value: String): RecurrenceFrequency =
         runCatching { RecurrenceFrequency.valueOf(value) }.getOrDefault(RecurrenceFrequency.MONTHLY)
+
+    @TypeConverter
+    fun fromCapturedNotificationStatus(value: CapturedNotificationStatus): String = value.name
+
+    @TypeConverter
+    fun toCapturedNotificationStatus(value: String): CapturedNotificationStatus =
+        runCatching { CapturedNotificationStatus.valueOf(value) }.getOrDefault(CapturedNotificationStatus.PENDING)
 }

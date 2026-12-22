@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -29,14 +31,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.AccountWithBalance
+import com.example.data.model.CapturedNotificationEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategoryWithSubcategories
 import com.example.data.model.RecurrenceDisplay
@@ -70,9 +71,11 @@ import com.example.ui.components.AccountBrandBadge
 import com.example.ui.components.AccountEditorDialog
 import com.example.ui.components.BrlAmountText
 import com.example.ui.components.CategoryEditorDialog
+import com.example.ui.components.CloudSyncPanel
 import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.IconRegistry
+import com.example.ui.components.NotificationCapturePanel
 import com.example.ui.components.RecurrenceEditorDialog
 import com.example.ui.components.SubcategoryEditorDialog
 import com.example.ui.components.TagEditorDialog
@@ -99,10 +102,21 @@ fun MoreScreen(
     onSaveTag: (TagEntity) -> Unit,
     onDeleteTag: (TagEntity) -> Unit,
     onOpenTagTransactions: (String) -> Unit,
+    onApproveNotification: (CapturedNotificationEntity) -> Unit,
+    onEditNotificationBeforeApprove: (CapturedNotificationEntity) -> Unit,
+    onDismissNotification: (Long) -> Unit,
+    onSimulateNotification: (String, String, String) -> Unit,
+    onJoinByInviteCode: (String) -> Unit,
+    onRegenerateInviteCode: () -> Unit,
+    onLeaveSharedLedger: () -> Unit,
+    onShowMessage: (String) -> Unit,
+    onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
-    val tabs = listOf("Contas", "Categorias", "Recorr.", "Tags")
+    val pendingCount = uiState.pendingNotifications.size
+    val notifTabLabel = if (pendingCount > 0) "Notificações ($pendingCount)" else "Notificações"
+    val tabs = listOf("Contas", "Categorias", "Recorr.", "Tags", notifTabLabel, "Sincronizar")
 
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var showAccountDialog by remember { mutableStateOf(false) }
@@ -139,16 +153,17 @@ fun MoreScreen(
         }
 
         item {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                tabs.forEachIndexed { idx, label ->
-                    SegmentedButton(
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(tabs) { idx, label ->
+                    FilterChip(
                         selected = selectedTab == idx,
                         onClick = { selectedTab = idx },
-                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
+                        label = { Text(label, maxLines = 1) },
                         modifier = Modifier.testTag("more_tab_$idx")
-                    ) {
-                        Text(label, maxLines = 1)
-                    }
+                    )
                 }
             }
         }
@@ -338,6 +353,35 @@ fun MoreScreen(
                             showTagDialog = true
                         },
                         onDelete = { deletingTag = summary.tag }
+                    )
+                }
+            }
+
+            // NOTIFICAÇÕES BANCÁRIAS E SMS
+            4 -> {
+                item {
+                    NotificationCapturePanel(
+                        pendingNotifications = uiState.pendingNotifications,
+                        accounts = uiState.rawAccounts,
+                        categories = uiState.categories,
+                        onApprove = onApproveNotification,
+                        onEditBeforeApprove = onEditNotificationBeforeApprove,
+                        onDismiss = onDismissNotification,
+                        onSimulate = onSimulateNotification
+                    )
+                }
+            }
+
+            // SINCRONIZAÇÃO EM TEMPO REAL (2 APARELHOS)
+            5 -> {
+                item {
+                    CloudSyncPanel(
+                        status = uiState.cloudSyncStatus,
+                        onJoinByInviteCode = onJoinByInviteCode,
+                        onRegenerateInviteCode = onRegenerateInviteCode,
+                        onLeaveSharedLedger = onLeaveSharedLedger,
+                        onShowMessage = onShowMessage,
+                        onSignOut = onSignOut
                     )
                 }
             }

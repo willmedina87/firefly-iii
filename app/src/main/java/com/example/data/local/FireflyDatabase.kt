@@ -10,6 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.AccountEntity
 import com.example.data.model.BillEntity
 import com.example.data.model.BudgetEntity
+import com.example.data.model.CapturedNotificationEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.PiggyBankEntity
 import com.example.data.model.PiggyBankEventEntity
@@ -29,9 +30,10 @@ import com.example.data.model.TransactionEntity
         PiggyBankEventEntity::class,
         BillEntity::class,
         RecurrenceEntity::class,
-        TagEntity::class
+        TagEntity::class,
+        CapturedNotificationEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(FireflyConverters::class)
@@ -45,6 +47,7 @@ abstract class FireflyDatabase : RoomDatabase() {
     abstract fun billDao(): BillDao
     abstract fun recurrenceDao(): RecurrenceDao
     abstract fun tagDao(): TagDao
+    abstract fun capturedNotificationDao(): CapturedNotificationDao
 
     companion object {
         @Volatile
@@ -79,6 +82,32 @@ abstract class FireflyDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS captured_notifications (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        sourcePackage TEXT NOT NULL,
+                        sourceName TEXT NOT NULL,
+                        rawTitle TEXT NOT NULL,
+                        rawBody TEXT NOT NULL,
+                        parsedDescription TEXT NOT NULL,
+                        parsedAmountCents INTEGER NOT NULL,
+                        parsedType TEXT NOT NULL,
+                        parsedEpochDay INTEGER NOT NULL,
+                        suggestedAccountId INTEGER,
+                        suggestedCategoryId INTEGER,
+                        suggestedInstallments INTEGER NOT NULL DEFAULT 1,
+                        status TEXT NOT NULL DEFAULT 'PENDING',
+                        dedupHash TEXT NOT NULL,
+                        receivedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): FireflyDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -86,7 +115,7 @@ abstract class FireflyDatabase : RoomDatabase() {
                     FireflyDatabase::class.java,
                     "firefly_brasil.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }
