@@ -28,9 +28,11 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -41,6 +43,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -82,6 +85,8 @@ import com.example.data.model.UnifiedFilterCriteria
 import com.example.notifications.BillReminderWorker
 import com.example.ui.components.AccountEditorDialog
 import com.example.ui.components.CreditCardInvoiceSheet
+import com.example.ui.components.JuliusSettingsDrawerSheet
+import com.example.ui.components.MonthlyFlowBreakdownSheet
 import com.example.ui.components.PayBillDialog
 import com.example.ui.components.PdfExportDialog
 import com.example.ui.components.TransactionEditorSheet
@@ -144,6 +149,7 @@ fun FireflyApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -154,6 +160,7 @@ fun FireflyApp(
 
     var quickEditingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var inspectingAccountId by remember { mutableStateOf<Long?>(null) }
+    var inspectingFlowType by remember { mutableStateOf<TransactionType?>(null) }
     var quickPayingBill by remember { mutableStateOf<BillDisplay?>(null) }
     var moreInitialTab by remember { mutableIntStateOf(0) }
     var moreTabNonce by remember { mutableIntStateOf(0) }
@@ -339,6 +346,73 @@ fun FireflyApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
 
+    val isOnDashboard = currentDestination?.hasRoute(DashboardRoute::class) == true
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = drawerState.isOpen || isOnDashboard,
+        drawerContent = {
+            JuliusSettingsDrawerSheet(
+                appSettings = appSettings,
+                cloudSyncStatus = uiState.cloudSyncStatus,
+                isOfflineMode = isOfflineMode,
+                pendingNotificationsCount = uiState.pendingNotifications.size,
+                onSelectThemeMode = onSelectThemeMode,
+                onToggleHideAmounts = onToggleHideAmounts,
+                onToggleBiometricLock = onToggleBiometricLock,
+                onToggleBillReminders = onToggleBillReminders,
+                onExportCsv = {
+                    coroutineScope.launch { drawerState.close() }
+                    launchCsvExport(uiState.allTransactions)
+                },
+                onExportJsonBackup = {
+                    coroutineScope.launch { drawerState.close() }
+                    val stamp = BrazilianFormatters.formatNowFileStamp()
+                    createBackupJsonLauncher.launch("Julius-Backup-$stamp.json")
+                },
+                onRestoreJsonBackup = {
+                    coroutineScope.launch { drawerState.close() }
+                    openBackupJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                onOpenImportStatement = {
+                    coroutineScope.launch { drawerState.close() }
+                    openMoreTab(6)
+                },
+                onOpenAccounts = {
+                    coroutineScope.launch { drawerState.close() }
+                    openMoreTab(0)
+                },
+                onOpenCategories = {
+                    coroutineScope.launch { drawerState.close() }
+                    openMoreTab(1)
+                },
+                onOpenRecurrences = {
+                    coroutineScope.launch { drawerState.close() }
+                    openMoreTab(2)
+                },
+                onOpenNotifications = {
+                    coroutineScope.launch { drawerState.close() }
+                    openMoreTab(4)
+                },
+                onOpenSync = {
+                    coroutineScope.launch { drawerState.close() }
+                    openMoreTab(5)
+                },
+                onOpenFullSettings = {
+                    coroutineScope.launch { drawerState.close() }
+                    openMoreTab(6)
+                },
+                onConnectGoogleAccount = {
+                    coroutineScope.launch { drawerState.close() }
+                    onConnectGoogleAccount()
+                },
+                onSignOut = {
+                    coroutineScope.launch { drawerState.close() }
+                    onSignOut()
+                }
+            )
+        }
+    ) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -459,6 +533,12 @@ fun FireflyApp(
                                 onNextMonth = viewModel::nextMonth,
                                 onGoToCurrentMonth = viewModel::goToCurrentMonth,
                                 onToggleHideAmounts = { onToggleHideAmounts(!appSettings.hideAmounts) },
+                                onOpenSettingsDrawer = {
+                                    coroutineScope.launch { drawerState.open() }
+                                },
+                                onInspectMonthlyFlow = { flowType ->
+                                    inspectingFlowType = flowType
+                                },
                                 onQuickNewTransaction = { type ->
                                     editingFromNotificationId = null
                                     editingTransaction = null
@@ -675,6 +755,46 @@ fun FireflyApp(
                 }
             }
         }
+    }
+    }
+
+    inspectingFlowType?.let { flowType ->
+        val flowTransactions = uiState.monthTransactions.filter { it.transaction.type == flowType }
+        MonthlyFlowBreakdownSheet(
+            type = flowType,
+            yearMonth = uiState.selectedYearMonth,
+            transactions = flowTransactions,
+            onEditTransaction = { txDisplay ->
+                inspectingFlowType = null
+                editingFromNotificationId = null
+                editingTransaction = txDisplay.transaction
+                defaultNewTxType = txDisplay.transaction.type
+                showTransactionSheet = true
+            },
+            onToggleSettled = viewModel::toggleTransactionSettled,
+            onAddTransaction = { type ->
+                inspectingFlowType = null
+                editingFromNotificationId = null
+                editingTransaction = null
+                defaultNewTxType = type
+                showTransactionSheet = true
+            },
+            onOpenInLedger = { type ->
+                inspectingFlowType = null
+                viewModel.updateFilter {
+                    it.copy(
+                        query = "",
+                        type = type,
+                        accountId = null,
+                        categoryId = null,
+                        tag = null,
+                        onlySelectedMonth = true
+                    )
+                }
+                navigateTopLevel(TransactionsRoute)
+            },
+            onDismiss = { inspectingFlowType = null }
+        )
     }
 
     if (showTransactionSheet) {

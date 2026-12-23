@@ -102,6 +102,9 @@ data class FireflyUiState(
     val totalLiabilitiesCents: Long = 0L,
     val netWorthCents: Long = 0L,
     val projectedMonthEndNetWorthCents: Long = 0L,
+    val projectedMonthEndSavingsCents: Long = 0L,
+    val liquidBalanceCents: Long = 0L,
+    val reserveBalanceCents: Long = 0L,
     val monthIncomeCents: Long = 0L,
     val monthExpenseCents: Long = 0L,
     val monthNetCents: Long = 0L,
@@ -261,65 +264,12 @@ class FireflyViewModel(
             )
         }
 
-        val accountsWithBalance = core.accounts.map { acc ->
-            var balance = acc.initialBalanceCents
-            var mIncome = 0L
-            var mExpense = 0L
-            var invoiceThisMonth = 0L
-            var openCardDebt = 0L
-
-            for (tx in core.transactions) {
-                val effectiveDate = if (acc.type == AccountType.CREDIT_CARD) tx.dueEpochDay else tx.epochDay
-                val inMonth = effectiveDate in monthStart..monthEnd
-                when (tx.type) {
-                    TransactionType.INCOME -> {
-                        if (tx.sourceAccountId == acc.id) {
-                            balance += tx.amountCents
-                            if (inMonth) mIncome += tx.amountCents
-                        }
-                    }
-                    TransactionType.EXPENSE -> {
-                        if (tx.sourceAccountId == acc.id) {
-                            balance -= tx.amountCents
-                            if (inMonth) {
-                                mExpense += tx.amountCents
-                                if (acc.type == AccountType.CREDIT_CARD) {
-                                    invoiceThisMonth += tx.amountCents
-                                }
-                            }
-                            if (acc.type == AccountType.CREDIT_CARD && !tx.isSettled) {
-                                openCardDebt += tx.amountCents
-                            }
-                        }
-                    }
-                    TransactionType.TRANSFER -> {
-                        if (tx.sourceAccountId == acc.id) {
-                            balance -= tx.amountCents
-                        }
-                        if (tx.destinationAccountId == acc.id) {
-                            balance += tx.amountCents
-                        }
-                    }
-                }
-            }
-
-            val usedCredit = if (acc.type == AccountType.CREDIT_CARD) {
-                max(openCardDebt, (-balance).coerceAtLeast(0L))
-            } else 0L
-            val availableCredit = if (acc.type == AccountType.CREDIT_CARD) {
-                (acc.creditLimitCents - usedCredit).coerceAtLeast(0L)
-            } else 0L
-
-            AccountWithBalance(
-                account = acc,
-                currentBalanceCents = balance,
-                monthIncomeCents = mIncome,
-                monthExpenseCents = mExpense,
-                currentInvoiceCents = invoiceThisMonth,
-                usedCreditCents = usedCredit,
-                availableCreditCents = availableCredit
-            )
-        }
+        val accountsWithBalance = computeAccountsWithBalance(
+            accounts = core.accounts,
+            transactions = core.transactions,
+            monthStart = monthStart,
+            monthEnd = monthEnd
+        )
 
         val totalAssets = accountsWithBalance
             .filter { !it.account.type.isLiability && it.account.active }
@@ -329,6 +279,22 @@ class FireflyViewModel(
             .sumOf { if (it.currentBalanceCents < 0) -it.currentBalanceCents else 0L }
         val netWorth = accountsWithBalance
             .filter { it.account.active }
+            .sumOf { it.currentBalanceCents }
+        val liquidBalance = accountsWithBalance
+            .filter {
+                it.account.active && (
+                    it.account.type == AccountType.CHECKING_PIX ||
+                        it.account.type == AccountType.CASH
+                    )
+            }
+            .sumOf { it.currentBalanceCents }
+        val reserveBalance = accountsWithBalance
+            .filter {
+                it.account.active && (
+                    it.account.type == AccountType.SAVINGS ||
+                        it.account.type == AccountType.INVESTMENT
+                    )
+            }
             .sumOf { it.currentBalanceCents }
 
         val allTxDisplays = core.transactions.map { tx ->
@@ -467,22 +433,25 @@ class FireflyViewModel(
             )
         }
 
-        // Projeção de saldo no fim do mês selecionado:
-        // Patrimônio atual - Contas a pagar pendentes do mês + Recorrências futuras de entrada - Recorrências futuras de saída
+        // Projeção no fim do mês selecionado (estritamente dentro do intervalo do mês):
+        // Economia do mês (Receitas - Despesas) - Contas a pagar pendentes do mês + Recorrências futuras de entrada - saídas
         val unpaidBillsInMonth = billDisplays
             .filter {
                 it.bill.active &&
                     it.status != BillStatus.PAID_THIS_CYCLE &&
-                    it.bill.nextDueEpochDay <= monthEnd
+                    it.bill.nextDueEpochDay in monthStart..monthEnd
             }
             .sumOf { it.averageAmountCents }
+        val recWindowStart = max(today + 1, monthStart)
         val upcomingRecIncome = planning.recurrences
-            .filter { it.active && it.type == TransactionType.INCOME && it.nextRunEpochDay in (today + 1)..monthEnd }
+            .filter { it.active && it.type == TransactionType.INCOME && it.nextRunEpochDay in recWindowStart..monthEnd }
             .sumOf { it.amountCents }
         val upcomingRecExpense = planning.recurrences
-            .filter { it.active && it.type == TransactionType.EXPENSE && it.nextRunEpochDay in (today + 1)..monthEnd }
+            .filter { it.active && it.type == TransactionType.EXPENSE && it.nextRunEpochDay in recWindowStart..monthEnd }
             .sumOf { it.amountCents }
+        val monthNet = monthIncome - monthExpense
         val projectedMonthEndNetWorth = netWorth + upcomingRecIncome - upcomingRecExpense - unpaidBillsInMonth
+        val projectedMonthEndSavings = monthNet + upcomingRecIncome - upcomingRecExpense - unpaidBillsInMonth
 
         val tagSummaries = planning.tags.map { tag ->
             val matching = allTxDisplays.filter { it.tags.contains(tag.name) }
@@ -592,9 +561,12 @@ class FireflyViewModel(
             totalLiabilitiesCents = totalLiabilities,
             netWorthCents = netWorth,
             projectedMonthEndNetWorthCents = projectedMonthEndNetWorth,
+            projectedMonthEndSavingsCents = projectedMonthEndSavings,
+            liquidBalanceCents = liquidBalance,
+            reserveBalanceCents = reserveBalance,
             monthIncomeCents = monthIncome,
             monthExpenseCents = monthExpense,
-            monthNetCents = monthIncome - monthExpense,
+            monthNetCents = monthNet,
             previousMonthIncomeCents = prevMonthIncome,
             previousMonthExpenseCents = prevMonthExpense,
             monthElapsedRatio = monthElapsedRatio,
@@ -1014,6 +986,76 @@ class FireflyViewModel(
 
     companion object {
         const val OFFLINE_USER_ID = "offline_local"
+
+        fun computeAccountsWithBalance(
+            accounts: List<AccountEntity>,
+            transactions: List<TransactionEntity>,
+            monthStart: Long,
+            monthEnd: Long
+        ): List<AccountWithBalance> {
+            return accounts.map { acc ->
+                var balance = acc.initialBalanceCents
+                var mIncome = 0L
+                var mExpense = 0L
+                var invoiceThisMonth = 0L
+                var openCardDebt = 0L
+
+                for (tx in transactions) {
+                    val effectiveDate = if (acc.type == AccountType.CREDIT_CARD) tx.dueEpochDay else tx.epochDay
+                    val inMonth = effectiveDate in monthStart..monthEnd
+                    val upToMonthEnd = effectiveDate <= monthEnd
+                    when (tx.type) {
+                        TransactionType.INCOME -> {
+                            if (tx.sourceAccountId == acc.id) {
+                                if (upToMonthEnd) balance += tx.amountCents
+                                if (inMonth) mIncome += tx.amountCents
+                            }
+                        }
+                        TransactionType.EXPENSE -> {
+                            if (tx.sourceAccountId == acc.id) {
+                                if (upToMonthEnd) balance -= tx.amountCents
+                                if (inMonth) {
+                                    mExpense += tx.amountCents
+                                    if (acc.type == AccountType.CREDIT_CARD) {
+                                        invoiceThisMonth += tx.amountCents
+                                    }
+                                }
+                                if (acc.type == AccountType.CREDIT_CARD && !tx.isSettled) {
+                                    openCardDebt += tx.amountCents
+                                }
+                            }
+                        }
+                        TransactionType.TRANSFER -> {
+                            if (tx.epochDay <= monthEnd) {
+                                if (tx.sourceAccountId == acc.id) {
+                                    balance -= tx.amountCents
+                                }
+                                if (tx.destinationAccountId == acc.id) {
+                                    balance += tx.amountCents
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val usedCredit = if (acc.type == AccountType.CREDIT_CARD) {
+                    max(openCardDebt, (-balance).coerceAtLeast(0L))
+                } else 0L
+                val availableCredit = if (acc.type == AccountType.CREDIT_CARD) {
+                    (acc.creditLimitCents - usedCredit).coerceAtLeast(0L)
+                } else 0L
+
+                AccountWithBalance(
+                    account = acc,
+                    currentBalanceCents = balance,
+                    monthIncomeCents = mIncome,
+                    monthExpenseCents = mExpense,
+                    currentInvoiceCents = invoiceThisMonth,
+                    usedCreditCents = usedCredit,
+                    availableCreditCents = availableCredit
+                )
+            }
+        }
     }
 
     class Factory(

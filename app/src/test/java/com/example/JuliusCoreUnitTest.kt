@@ -219,4 +219,85 @@ class JuliusCoreUnitTest {
         assertEquals(TransactionType.INCOME, ofxRows[1].type)
         assertEquals(120000L, ofxRows[1].amountCents)
     }
+
+    @Test
+    fun computeAccountsWithBalance_startsZeroInFirstMonthAndExcludesFutureMonths() {
+        val checking = AccountEntity(id = 1L, name = "Conta Corrente", type = AccountType.CHECKING_PIX, initialBalanceCents = 0L)
+        val wallet = AccountEntity(id = 2L, name = "Carteira", type = AccountType.CASH, initialBalanceCents = 0L)
+        val card = AccountEntity(
+            id = 3L,
+            name = "Nubank",
+            type = AccountType.CREDIT_CARD,
+            initialBalanceCents = 0L,
+            creditLimitCents = 500_000L,
+            cardBrand = CardBrand.NUBANK
+        )
+        val accounts = listOf(checking, wallet, card)
+
+        val janStart = LocalDate.of(2026, 1, 1).toEpochDay()
+        val janEnd = LocalDate.of(2026, 1, 31).toEpochDay()
+        val febStart = LocalDate.of(2026, 2, 1).toEpochDay()
+        val febEnd = LocalDate.of(2026, 2, 28).toEpochDay()
+
+        val futureCardInstallment = TransactionEntity(
+            id = 10L,
+            description = "Notebook 1/2",
+            amountCents = 150_000L,
+            type = TransactionType.EXPENSE,
+            epochDay = LocalDate.of(2026, 1, 20).toEpochDay(),
+            dueEpochDay = LocalDate.of(2026, 2, 8).toEpochDay(),
+            isSettled = false,
+            sourceAccountId = 3L
+        )
+        val febSalary = TransactionEntity(
+            id = 11L,
+            description = "Salário",
+            amountCents = 500_000L,
+            type = TransactionType.INCOME,
+            epochDay = LocalDate.of(2026, 2, 5).toEpochDay(),
+            dueEpochDay = LocalDate.of(2026, 2, 5).toEpochDay(),
+            isSettled = true,
+            sourceAccountId = 1L
+        )
+        val febCashExpense = TransactionEntity(
+            id = 12L,
+            description = "Padaria",
+            amountCents = 5_000L,
+            type = TransactionType.EXPENSE,
+            epochDay = LocalDate.of(2026, 2, 6).toEpochDay(),
+            dueEpochDay = LocalDate.of(2026, 2, 6).toEpochDay(),
+            isSettled = true,
+            sourceAccountId = 2L
+        )
+
+        // Em Janeiro (primeiro mês), nenhum lançamento vence/ocorre em Janeiro -> tudo deve iniciar zerado
+        val janAccounts = com.example.ui.FireflyViewModel.computeAccountsWithBalance(
+            accounts = accounts,
+            transactions = listOf(futureCardInstallment, febSalary, febCashExpense),
+            monthStart = janStart,
+            monthEnd = janEnd
+        )
+        assertEquals(0L, janAccounts.first { it.account.id == 1L }.currentBalanceCents)
+        assertEquals(0L, janAccounts.first { it.account.id == 2L }.currentBalanceCents)
+        assertEquals(0L, janAccounts.first { it.account.id == 3L }.currentBalanceCents)
+        assertEquals(0L, janAccounts.first { it.account.id == 3L }.currentInvoiceCents)
+        // Limite usado ainda considera parcelas em aberto no cartão
+        assertEquals(150_000L, janAccounts.first { it.account.id == 3L }.usedCreditCents)
+
+        // Em Fevereiro: Receitas = 5000, Despesas = 1550 (1500 cartão + 50 carteira) -> Economia Mensal = 3450
+        val febAccounts = com.example.ui.FireflyViewModel.computeAccountsWithBalance(
+            accounts = accounts,
+            transactions = listOf(futureCardInstallment, febSalary, febCashExpense),
+            monthStart = febStart,
+            monthEnd = febEnd
+        )
+        val febIncome = febAccounts.sumOf { it.monthIncomeCents }
+        val febExpense = febAccounts.sumOf { it.monthExpenseCents }
+        assertEquals(345_000L, febIncome - febExpense)
+        // Saldo líquido (Conta Corrente + Carteira) = 5000 - 50 = 4950 (separado da fatura do cartão)
+        val febLiquid = febAccounts
+            .filter { it.account.type == AccountType.CHECKING_PIX || it.account.type == AccountType.CASH }
+            .sumOf { it.currentBalanceCents }
+        assertEquals(495_000L, febLiquid)
+    }
 }

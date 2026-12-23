@@ -1,6 +1,6 @@
 # Julius — Controle Financeiro Pessoal (Android)
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.1.0-0B6E53)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.1.1-0B6E53)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-0B6E53?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
@@ -12,8 +12,11 @@
 
 ---
 
-## Novidades da Versão `1.1.0`
+## Novidades (`1.1.x`)
 
+- **Economia Mensal & Composição Clicável**: o cartão principal exibe a **Economia Mensal** (`Receitas − Despesas` do mês, iniciando zerada no primeiro mês). Toque em **Receitas** ou **Despesas** para abrir a lista detalhada de todos os lançamentos que compõem aquele resultado.
+- **Contêiner "Conta Corrente e Carteira"**: saldos disponíveis em conta corrente/Pix e carteira exibidos em um contêiner dedicado logo abaixo da Economia Mensal, sem misturar faturas futuras de cartão.
+- **Menu Lateral Expansivo de Ajustes**: toque no **ícone do app Julius** (no canto superior esquerdo) para abrir o menu lateral com tema, privacidade, biometria, lembretes, backup/importação e atalhos de gestão.
 - **Modo Escuro (Dark Mode)** configurável (*Sistema*, *Claro* ou *Escuro*) com ajuste automático das barras do Android.
 - **Modo Privacidade ("Olho Mágico")**: oculte instantaneamente todos os saldos e valores em `R$` (`R$ •••••`) com um toque no cabeçalho do painel.
 - **Tipografia Multi-Peso Real**: 12 arquivos `.ttf` locais (*Plus Jakarta Sans*, *Inter* e *JetBrains Mono* em Regular, Medium, SemiBold e Bold).
@@ -60,10 +63,13 @@
 
 ## Como o App Funciona
 
-O Julius é organizado em **5 abas principais** na barra inferior (e barra lateral adaptativa em tablets/dobráveis), além do botão flutuante **`+`** sempre acessível para novos lançamentos.
+O Julius é organizado em **5 abas principais** na barra inferior (e barra lateral adaptativa em tablets/dobráveis), um **menu lateral expansivo** no ícone do app e o botão flutuante **`+`** sempre acessível para novos lançamentos.
 
 ### 1. Início (Painel Principal)
-- **Resumo do Patrimônio e Projeção**: exibe patrimônio líquido, receitas, despesas, balanço e **projeção de saldo no fim do mês**, com atalho **"Hoje"** no seletor mensal.
+- **Menu Lateral no Ícone do App**: toque no ícone do Julius no topo esquerdo para expandir o menu lateral com tema, modo privacidade, biometria, lembretes, backup/importação e atalhos de gestão.
+- **Economia Mensal (`Receitas − Despesas`)**: exibe a diferença entre receitas e despesas do mês selecionado (iniciando zerada no primeiro mês), taxa de poupança e previsão de fechamento do mês, com atalho **"Hoje"** no seletor mensal.
+- **Composição Clicável de Receitas e Despesas**: toque em **Receitas** ou **Despesas** dentro do cartão principal para abrir a relação completa de lançamentos que compõem o valor, com opção de editar ou abrir no Extrato.
+- **Conta Corrente e Carteira**: contêiner dedicado logo abaixo exibindo o saldo disponível em conta corrente/Pix e carteira (além de um resumo de poupança/investimentos quando houver).
 - **Modo Privacidade ("Olho Mágico")**: ícone no cabeçalho que mascara todos os valores em `R$` na tela.
 - **Contas e Cartões Brasileiros**: já vem pronto com contas iniciais editáveis e abre a **fatura do mês** ao tocar em um cartão de crédito.
 - **Alertas Inteligentes**: destaca contas a pagar próximas do vencimento ou atrasadas e exibe banner rápido quando há notificações bancárias pendentes.
@@ -186,7 +192,7 @@ O Julius grava tudo primeiro no banco local SQLite (Room) e sincroniza automatic
 
 Este repositório possui um workflow do **GitHub Actions** (`.github/workflows/build-apk.yml`) que compila automaticamente o APK a cada push na branch principal (ou disparo manual).
 
-1. Acesse a aba **Actions** deste repositório e abra a execução mais recente de **Gerar APK - Julius** (v1.1.0: [execução #51236638083](https://github.com/willmedina87/firefly-iii/actions/runs/51236638083)).
+1. Acesse a aba **[Actions](https://github.com/willmedina87/firefly-iii/actions)** deste repositório e abra a execução mais recente de **Gerar APK - Julius**.
 2. Em **Artifacts**, baixe o arquivo **`Julius-APK`**.
 3. Extraia o arquivo **`Julius.apk`** do `.zip` baixado.
    - *Dica*: em alguns aparelhos Android, abrir o APK diretamente pelo app *Files* do Google pode falhar; extrair e instalar usando **WinRAR** (ou outro gerenciador de arquivos) evita esse problema.
@@ -209,7 +215,7 @@ Por segurança, as credenciais do Firebase e a chave de assinatura não ficam ve
 
 ### Testes e Build Local
 ```bash
-# Executar testes unitários JVM (regras de negócio, parser e portabilidade)
+# Executar testes unitários JVM (regras de negócio, saldos, parser e portabilidade)
 ./gradlew :app:testDebugUnitTest
 
 # Compilar APK de release
@@ -221,7 +227,7 @@ O APK gerado ficará em `app/build/outputs/apk/release/app-release.apk`.
 
 ## Arquitetura e Tecnologias
 
-- **Linguagem & UI**: Kotlin `2.4.21` + Jetpack Compose + Material Design 3 (edge-to-edge, Dark Mode, layout adaptativo).
+- **Linguagem & UI**: Kotlin `2.4.21` + Jetpack Compose + Material Design 3 (edge-to-edge, Dark Mode, menu lateral expansivo e layout adaptativo).
 - **Arquitetura**: MVVM com `ViewModel`, `StateFlow` (cálculo de estado em `Dispatchers.Default`) e Navigation Compose tipada (`@Serializable`).
 - **Persistência Local**: Room Database `2.7.0` (SQLite, **schema v4** com migrações `MIGRATION_1_2`, `MIGRATION_2_3` e `MIGRATION_3_4`) + KSP e `AppPreferences` (`SharedPreferences`).
 - **Nuvem & Autenticação**: Firebase BOM `34.1.0` (Authentication + Cloud Firestore) e Jetpack Credential Manager `1.5.0` (Google Sign-In).
@@ -229,7 +235,7 @@ O APK gerado ficará em `app/build/outputs/apk/release/app-release.apk`.
 - **Notificações**: `NotificationListenerService` + parser dedicado para padrões bancários brasileiros e regras aprendidas por estabelecimento.
 - **Relatórios & Portabilidade**: gráficos nativos interativos em Compose Canvas, exportação PDF (`FileProvider`), CSV, JSON e importador OFX/CSV.
 - **Tipografia Local**: *Plus Jakarta Sans*, *Inter* e *JetBrains Mono* (4 pesos cada, 12 `.ttf` empacotados no APK).
-- **Testes**: JUnit `4.13.2` cobrindo divisão de parcelas, cálculo de vencimento de cartão, cabeçalhos relativos, parser + regras aprendidas e CSV/JSON/OFX.
+- **Testes**: JUnit `4.13.2` cobrindo divisão de parcelas, saldos por mês / economia mensal, cálculo de vencimento de cartão, cabeçalhos relativos, parser + regras aprendidas e CSV/JSON/OFX.
 
 ### Estrutura do Projeto
 ```text
@@ -247,7 +253,7 @@ O APK gerado ficará em `app/build/outputs/apk/release/app-release.apk`.
     │   │   │   └── repository/          # Repositório offline-first unificado
     │   │   ├── notifications/           # Listener, parser BR, registro e BillReminderWorker
     │   │   ├── ui/
-    │   │   │   ├── components/          # BrDateField, Fatura de Cartão, Settings, Sync, PDF, Notificações
+    │   │   │   ├── components/          # Drawer de Ajustes, Composição Receitas/Despesas, Fatura, Sync, PDF, Notificações
     │   │   │   ├── screens/             # Auth, Início, Extrato, Planejar, Relatórios e Mais
     │   │   │   └── theme/               # Paleta clara/escura, tipografia multi-peso e formas M3
     │   │   └── util/                    # Formatadores BRL/DD-MM-AAAA, PDF e DataPortabilityManager

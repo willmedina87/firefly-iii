@@ -22,9 +22,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.EventRepeat
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +94,8 @@ fun DashboardScreen(
     onNextMonth: () -> Unit,
     onGoToCurrentMonth: () -> Unit,
     onToggleHideAmounts: () -> Unit,
+    onOpenSettingsDrawer: () -> Unit,
+    onInspectMonthlyFlow: (TransactionType) -> Unit,
     onQuickNewTransaction: (TransactionType) -> Unit,
     onEditTransaction: (TransactionDisplay) -> Unit,
     onToggleSettled: (TransactionEntity) -> Unit,
@@ -106,6 +113,14 @@ fun DashboardScreen(
     val urgentBills = uiState.bills.filter {
         it.bill.active && (it.status == BillStatus.OVERDUE || it.status == BillStatus.DUE_SOON)
     }
+    val liquidAccounts = uiState.accounts.filter {
+        it.account.active && (
+            it.account.type == AccountType.CHECKING_PIX ||
+                it.account.type == AccountType.CASH
+            )
+    }
+    val monthIncomeCount = uiState.monthTransactions.count { it.transaction.type == TransactionType.INCOME }
+    val monthExpenseCount = uiState.monthTransactions.count { it.transaction.type == TransactionType.EXPENSE }
 
     LazyColumn(
         modifier = modifier
@@ -114,7 +129,7 @@ fun DashboardScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Editorial Brand Header
+        // Editorial Brand Header (toque no ícone do app abre o menu lateral de ajustes)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -123,17 +138,42 @@ fun DashboardScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenSettingsDrawer)
+                        .padding(end = 6.dp, top = 2.dp, bottom = 2.dp)
+                        .testTag("dashboard_app_icon_menu")
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.julius_savings_icon_1797959727486),
-                        contentDescription = stringResource(R.string.cd_app_logo),
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp)),
-                        contentScale = ContentScale.Crop
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Box(modifier = Modifier.size(44.dp)) {
+                        Image(
+                            painter = painterResource(id = R.drawable.julius_savings_icon_1797959727486),
+                            contentDescription = "Abrir menu de ajustes do Julius",
+                            modifier = Modifier
+                                .size(40.dp)
+                                .align(Alignment.TopStart)
+                                .clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.background),
+                            modifier = Modifier
+                                .size(18.dp)
+                                .align(Alignment.BottomEnd)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Menu,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
                             text = "Julius",
@@ -213,15 +253,30 @@ fun DashboardScreen(
             )
         }
 
-        // Hero Net Worth Card
+        // Hero Card: Economia Mensal (Receitas - Despesas do mês)
         item {
-            NetWorthHeroCard(
-                netWorthCents = uiState.netWorthCents,
-                projectedMonthEndCents = uiState.projectedMonthEndNetWorthCents,
+            MonthlySavingsHeroCard(
+                monthlySavingsCents = uiState.monthNetCents,
+                projectedMonthEndSavingsCents = uiState.projectedMonthEndSavingsCents,
                 monthIncomeCents = uiState.monthIncomeCents,
                 monthExpenseCents = uiState.monthExpenseCents,
-                monthNetCents = uiState.monthNetCents
+                incomeCount = monthIncomeCount,
+                expenseCount = monthExpenseCount,
+                onIncomeClick = { onInspectMonthlyFlow(TransactionType.INCOME) },
+                onExpenseClick = { onInspectMonthlyFlow(TransactionType.EXPENSE) }
             )
+        }
+
+        // Contêiner separado com valores em Conta Corrente e Carteira
+        if (liquidAccounts.isNotEmpty()) {
+            item {
+                LiquidAccountsSummaryCard(
+                    liquidAccounts = liquidAccounts,
+                    totalLiquidCents = uiState.liquidBalanceCents,
+                    reserveBalanceCents = uiState.reserveBalanceCents,
+                    onInspectAccount = onInspectAccount
+                )
+            }
         }
 
         // Quick Actions Row
@@ -482,13 +537,27 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun NetWorthHeroCard(
-    netWorthCents: Long,
-    projectedMonthEndCents: Long,
+private fun MonthlySavingsHeroCard(
+    monthlySavingsCents: Long,
+    projectedMonthEndSavingsCents: Long,
     monthIncomeCents: Long,
     monthExpenseCents: Long,
-    monthNetCents: Long
+    incomeCount: Int,
+    expenseCount: Int,
+    onIncomeClick: () -> Unit,
+    onExpenseClick: () -> Unit
 ) {
+    val hideAmounts = LocalHideAmounts.current
+    val badgeText = when {
+        hideAmounts -> "Privado"
+        monthIncomeCents > 0L -> {
+            val rate = ((monthlySavingsCents.toDouble() / monthIncomeCents.toDouble()) * 100.0).roundToInt()
+            "Poupança: $rate%"
+        }
+        monthExpenseCents > 0L -> "Sem receitas"
+        else -> "Saldo zerado"
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -519,7 +588,7 @@ private fun NetWorthHeroCard(
                 )
             }
             .padding(20.dp)
-            .testTag("dashboard_net_worth_card")
+            .testTag("dashboard_monthly_savings_card")
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
@@ -528,16 +597,16 @@ private fun NetWorthHeroCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Patrimônio Líquido",
+                    text = "Economia Mensal",
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White.copy(alpha = 0.84f)
+                    color = Color.White.copy(alpha = 0.88f)
                 )
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color.White.copy(alpha = 0.16f)
                 ) {
                     Text(
-                        text = "Balanço: ${formatBrlRespectingPrivacy(monthNetCents, showPlusSign = true)}",
+                        text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -547,14 +616,14 @@ private fun NetWorthHeroCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 BrlAmountText(
-                    cents = netWorthCents,
+                    cents = monthlySavingsCents,
                     color = Color.White,
                     style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp),
                     fontWeight = FontWeight.Bold
                 )
-                if (projectedMonthEndCents != netWorthCents) {
+                if (projectedMonthEndSavingsCents != monthlySavingsCents) {
                     Text(
-                        text = "Previsto fim do mês: ${formatBrlRespectingPrivacy(projectedMonthEndCents)}",
+                        text = "Previsto fim do mês: ${formatBrlRespectingPrivacy(projectedMonthEndSavingsCents)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.78f)
                     )
@@ -567,15 +636,23 @@ private fun NetWorthHeroCard(
             ) {
                 HeroFlowPill(
                     label = "Receitas",
+                    count = incomeCount,
                     amountCents = monthIncomeCents,
                     dotColor = Color(0xFF6EE7B7),
-                    modifier = Modifier.weight(1f)
+                    onClick = onIncomeClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dashboard_income_pill")
                 )
                 HeroFlowPill(
                     label = "Despesas",
+                    count = expenseCount,
                     amountCents = monthExpenseCents,
                     dotColor = Color(0xFFFCA5A5),
-                    modifier = Modifier.weight(1f)
+                    onClick = onExpenseClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dashboard_expense_pill")
                 )
             }
         }
@@ -585,31 +662,49 @@ private fun NetWorthHeroCard(
 @Composable
 private fun HeroFlowPill(
     label: String,
+    count: Int,
     amountCents: Long,
     dotColor: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.12f)
+        color = Color.White.copy(alpha = 0.14f)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.85f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (count > 0) "$label ($count)" else label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Ver composição de $label",
+                    tint = Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.size(16.dp)
                 )
             }
             BrlAmountText(
@@ -618,6 +713,141 @@ private fun HeroFlowPill(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+    }
+}
+
+@Composable
+private fun LiquidAccountsSummaryCard(
+    liquidAccounts: List<AccountWithBalance>,
+    totalLiquidCents: Long,
+    reserveBalanceCents: Long,
+    onInspectAccount: (AccountWithBalance) -> Unit
+) {
+    val colors = LocalJuliusColors.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("dashboard_liquid_accounts_card"),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "Conta Corrente e Carteira",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Saldo disponível",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                BrlAmountText(
+                    cents = totalLiquidCents,
+                    color = if (totalLiquidCents < 0L) colors.expense else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                liquidAccounts.forEach { accItem ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onInspectAccount(accItem) }
+                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            AccountBrandBadge(account = accItem.account, size = 30.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = accItem.account.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = accItem.account.type.labelPt,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        BrlAmountText(
+                            cents = accItem.currentBalanceCents,
+                            color = if (accItem.currentBalanceCents < 0L) colors.expense else MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            if (reserveBalanceCents != 0L) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Poupança / Investimentos",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    BrlAmountText(
+                        cents = reserveBalanceCents,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }
