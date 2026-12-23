@@ -77,7 +77,10 @@ import com.example.data.model.BillDisplay
 import com.example.data.model.CapturedNotificationEntity
 import com.example.data.model.LaunchNature
 import com.example.data.model.PdfReportTemplate
+import com.example.data.model.RecurrenceFrequency
 import com.example.data.model.ReportRange
+import com.example.data.model.SeriesEditScope
+import com.example.data.model.SettlementFilter
 import com.example.data.model.TransactionDisplay
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
@@ -204,11 +207,22 @@ fun FireflyApp(
                 onConsumeShortcutAction()
             }
             BillReminderWorker.SHORTCUT_NOTIFICATIONS -> {
-                openMoreTab(4)
+                openMoreTab(3)
                 onConsumeShortcutAction()
             }
             BillReminderWorker.SHORTCUT_PLANNING -> {
                 navigateTopLevel(PlanningRoute)
+                onConsumeShortcutAction()
+            }
+            BillReminderWorker.SHORTCUT_TRANSACTIONS_PENDING -> {
+                viewModel.updateFilter {
+                    it.copy(
+                        type = TransactionType.EXPENSE,
+                        settlementFilter = SettlementFilter.PENDING,
+                        onlySelectedMonth = true
+                    )
+                }
+                navigateTopLevel(TransactionsRoute)
                 onConsumeShortcutAction()
             }
         }
@@ -376,7 +390,7 @@ fun FireflyApp(
                 },
                 onOpenImportStatement = {
                     coroutineScope.launch { drawerState.close() }
-                    openMoreTab(6)
+                    openMoreTab(5)
                 },
                 onOpenAccounts = {
                     coroutineScope.launch { drawerState.close() }
@@ -388,19 +402,30 @@ fun FireflyApp(
                 },
                 onOpenRecurrences = {
                     coroutineScope.launch { drawerState.close() }
-                    openMoreTab(2)
+                    viewModel.updateFilter {
+                        it.copy(
+                            query = "",
+                            type = null,
+                            launchNature = LaunchNature.FIXED,
+                            accountId = null,
+                            categoryId = null,
+                            tag = null,
+                            onlySelectedMonth = true
+                        )
+                    }
+                    navigateTopLevel(TransactionsRoute)
                 },
                 onOpenNotifications = {
                     coroutineScope.launch { drawerState.close() }
-                    openMoreTab(4)
+                    openMoreTab(3)
                 },
                 onOpenSync = {
                     coroutineScope.launch { drawerState.close() }
-                    openMoreTab(5)
+                    openMoreTab(4)
                 },
                 onOpenFullSettings = {
                     coroutineScope.launch { drawerState.close() }
-                    openMoreTab(6)
+                    openMoreTab(5)
                 },
                 onConnectGoogleAccount = {
                     coroutineScope.launch { drawerState.close() }
@@ -556,9 +581,8 @@ fun FireflyApp(
                                 onOpenTransactions = { navigateTopLevel(TransactionsRoute) },
                                 onOpenPlanning = { navigateTopLevel(PlanningRoute) },
                                 onOpenAccounts = { openMoreTab(0) },
-                                onOpenNotifications = { openMoreTab(4) },
-                                onOpenSync = { openMoreTab(if (isOfflineMode) 6 else 5) },
-                                onQuickPayBill = { bill -> quickPayingBill = bill }
+                                onOpenNotifications = { openMoreTab(3) },
+                                onOpenSync = { openMoreTab(if (isOfflineMode) 5 else 4) }
                             )
                         }
 
@@ -577,16 +601,25 @@ fun FireflyApp(
                                     showTransactionSheet = true
                                 },
                                 onToggleSettled = viewModel::toggleTransactionSettled,
-                                onSwipeDeleteTransaction = { deletedTx ->
-                                    viewModel.deleteTransaction(deletedTx, showSnackbar = false)
-                                    coroutineScope.launch {
-                                        val res = snackbarHostState.showSnackbar(
-                                            message = "'${deletedTx.description}' excluída",
-                                            actionLabel = "Desfazer",
-                                            duration = SnackbarDuration.Short
-                                        )
-                                        if (res == SnackbarResult.ActionPerformed) {
-                                            viewModel.restoreTransaction(deletedTx)
+                                onSwipeDeleteTransaction = { deletedTx, scope ->
+                                    val isUndoableSingle = scope == SeriesEditScope.ONLY_THIS &&
+                                        !deletedTx.isVirtualProjection &&
+                                        deletedTx.launchNature != LaunchNature.FIXED
+                                    viewModel.deleteTransactionWithScope(
+                                        transaction = deletedTx,
+                                        scope = scope,
+                                        showSnackbar = !isUndoableSingle
+                                    )
+                                    if (isUndoableSingle) {
+                                        coroutineScope.launch {
+                                            val res = snackbarHostState.showSnackbar(
+                                                message = "'${deletedTx.description}' excluída",
+                                                actionLabel = "Desfazer",
+                                                duration = SnackbarDuration.Short
+                                            )
+                                            if (res == SnackbarResult.ActionPerformed) {
+                                                viewModel.restoreTransaction(deletedTx)
+                                            }
                                         }
                                     }
                                 },
@@ -614,12 +647,13 @@ fun FireflyApp(
                                             settlementFilter = f.settlementFilter,
                                             accountId = f.accountId,
                                             categoryId = f.categoryId,
-                                            type = f.type
+                                            type = f.type,
+                                            launchNature = f.launchNature
                                         )
                                     )
                                 },
                                 onExportCsv = { launchCsvExport(uiState.filteredTransactions) },
-                                onOpenNotifications = { openMoreTab(4) }
+                                onOpenNotifications = { openMoreTab(3) }
                             )
                         }
 
@@ -798,9 +832,13 @@ fun FireflyApp(
     }
 
     if (showTransactionSheet) {
+        val initialFreq = editingTransaction?.recurrenceId?.let { rid ->
+            uiState.rawRecurrences.firstOrNull { it.id == rid }?.frequency
+        } ?: RecurrenceFrequency.MONTHLY
         TransactionEditorSheet(
             initialTransaction = editingTransaction,
             initialType = defaultNewTxType,
+            initialFixedFrequency = initialFreq,
             accounts = uiState.rawAccounts,
             categories = uiState.categories,
             subcategories = uiState.subcategories,
@@ -813,8 +851,14 @@ fun FireflyApp(
             onCreateSubcategoryInline = { sub, onSaved ->
                 viewModel.saveSubcategory(sub, onSaved)
             },
-            onSave = { tx, installmentCount, amountIsTotal, saveAsRule ->
-                viewModel.saveTransaction(tx, installmentCount, amountIsTotal)
+            onSave = { tx, installmentCount, amountIsTotal, fixedFreq, saveAsRule, editScope ->
+                viewModel.saveTransaction(
+                    transaction = tx,
+                    installmentCount = installmentCount,
+                    amountIsTotal = amountIsTotal,
+                    fixedFrequency = fixedFreq,
+                    editScope = editScope
+                )
                 if (saveAsRule) {
                     viewModel.learnMerchantRule(tx.description, tx.categoryId, tx.sourceAccountId)
                 }
@@ -832,6 +876,7 @@ fun FireflyApp(
                     epochDay = today,
                     dueEpochDay = today,
                     settledEpochDay = if (original.isSettled) today else null,
+                    recurrenceId = null,
                     installmentIndex = null,
                     installmentTotal = null
                 )
@@ -839,8 +884,8 @@ fun FireflyApp(
                 viewModel.showMessage("Cópia preparada — ajuste se quiser e toque em Salvar.")
             },
             onDelete = if (editingTransaction != null && editingTransaction?.id != 0L) {
-                { tx ->
-                    viewModel.deleteTransaction(tx)
+                { tx, scope ->
+                    viewModel.deleteTransactionWithScope(tx, scope)
                     editingFromNotificationId = null
                     showTransactionSheet = false
                 }
@@ -858,6 +903,9 @@ fun FireflyApp(
             val invoiceTxs = uiState.monthTransactions.filter {
                 it.transaction.sourceAccountId == accId || it.transaction.destinationAccountId == accId
             }
+            val virtualInvoiceTxs = invoiceTxs
+                .map { it.transaction }
+                .filter { it.isVirtualProjection && it.type == TransactionType.EXPENSE && !it.isSettled }
             val paymentSources = uiState.rawAccounts.filter {
                 it.id != accId && it.type != AccountType.CREDIT_CARD
             }
@@ -873,7 +921,8 @@ fun FireflyApp(
                         invoiceYearMonth = uiState.selectedYearMonth,
                         paidEpochDay = paidEpochDay,
                         invoiceTransactionIds = txIds,
-                        paidAmountCents = amountCents
+                        paidAmountCents = amountCents,
+                        virtualInvoiceTransactions = virtualInvoiceTxs
                     )
                     inspectingAccountId = null
                 },

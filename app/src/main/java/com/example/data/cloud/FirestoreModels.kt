@@ -317,10 +317,13 @@ object CloudEntityMapper {
         "sourceAccountId" to r.sourceAccountId,
         "destinationAccountId" to r.destinationAccountId,
         "categoryId" to r.categoryId,
+        "subcategoryId" to r.subcategoryId,
         "budgetId" to r.budgetId,
         "tagsCsv" to r.tagsCsv,
         "frequency" to r.frequency.name,
         "nextRunEpochDay" to r.nextRunEpochDay,
+        "endEpochDay" to r.endEpochDay,
+        "skippedDaysCsv" to r.skippedDaysCsv,
         "active" to r.active,
         "notes" to r.notes
     )
@@ -453,10 +456,13 @@ object CloudEntityMapper {
             sourceAccountId = p.long("sourceAccountId", 0L),
             destinationAccountId = p.optLong("destinationAccountId"),
             categoryId = p.optLong("categoryId"),
+            subcategoryId = p.optLong("subcategoryId"),
             budgetId = p.optLong("budgetId"),
             tagsCsv = p.str("tagsCsv", ""),
             frequency = enumValues<RecurrenceFrequency>().firstOrNull { it.name == p.str("frequency") } ?: RecurrenceFrequency.MONTHLY,
             nextRunEpochDay = p.long("nextRunEpochDay", 0L),
+            endEpochDay = p.optLong("endEpochDay"),
+            skippedDaysCsv = p.str("skippedDaysCsv", ""),
             active = p.bool("active", true),
             notes = p.str("notes", "")
         )

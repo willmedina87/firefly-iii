@@ -100,3 +100,9 @@ enum class CapturedNotificationStatus(val labelPt: String) {
     DISMISSED("Ignorada")
 }
 
+enum class SeriesEditScope(val labelPt: String, val subtitlePt: String) {
+    ONLY_THIS("Somente neste mês", "Altera apenas esta ocorrência"),
+    THIS_AND_FOLLOWING("Neste mês e nos próximos", "Atualiza daqui em diante, mantendo meses passados"),
+    ALL("Todos os registros", "Aplica inclusive nos meses anteriores")
+}
+

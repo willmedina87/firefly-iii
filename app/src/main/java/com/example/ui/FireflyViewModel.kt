@@ -17,6 +17,7 @@ import com.example.data.model.CardBrand
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategorySpend
 import com.example.data.model.CategoryWithSubcategories
+import com.example.data.model.LaunchNature
 import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.MonthlyCashFlow
 import com.example.data.model.PiggyBankDisplay
@@ -24,8 +25,10 @@ import com.example.data.model.PiggyBankEntity
 import com.example.data.model.PiggyBankEventEntity
 import com.example.data.model.RecurrenceDisplay
 import com.example.data.model.RecurrenceEntity
+import com.example.data.model.RecurrenceFrequency
 import com.example.data.model.ReportRange
 import com.example.data.model.ReportSummaryMetrics
+import com.example.data.model.SeriesEditScope
 import com.example.data.model.SettlementFilter
 import com.example.data.model.SubcategoryEntity
 import com.example.data.model.TagEntity
@@ -37,6 +40,7 @@ import com.example.data.model.UnifiedFilterCriteria
 import com.example.data.repository.FireflyRepository
 import com.example.util.BrazilianFormatters
 import com.example.util.FireflyPdfExporter
+import com.example.util.SeriesProjectionEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -52,6 +56,7 @@ import kotlin.math.max
 data class TransactionFilterState(
     val query: String = "",
     val type: TransactionType? = null,
+    val launchNature: LaunchNature? = null,
     val accountId: Long? = null,
     val categoryId: Long? = null,
     val tag: String? = null,
@@ -85,6 +90,7 @@ data class FireflyUiState(
     val allTransactions: List<TransactionDisplay> = emptyList(),
     val monthTransactions: List<TransactionDisplay> = emptyList(),
     val filteredTransactions: List<TransactionDisplay> = emptyList(),
+    val upcomingDueExpenses: List<TransactionDisplay> = emptyList(),
     val reportTransactions: List<TransactionDisplay> = emptyList(),
     val reportExpenseMetrics: ReportSummaryMetrics = ReportSummaryMetrics(),
     val reportIncomeMetrics: ReportSummaryMetrics = ReportSummaryMetrics(),
@@ -93,6 +99,7 @@ data class FireflyUiState(
     val piggyBanks: List<PiggyBankDisplay> = emptyList(),
     val bills: List<BillDisplay> = emptyList(),
     val recurrences: List<RecurrenceDisplay> = emptyList(),
+    val rawRecurrences: List<RecurrenceEntity> = emptyList(),
     val tagSummaries: List<TagSummary> = emptyList(),
     val pendingNotifications: List<CapturedNotificationEntity> = emptyList(),
     val allNotifications: List<CapturedNotificationEntity> = emptyList(),
@@ -103,6 +110,7 @@ data class FireflyUiState(
     val netWorthCents: Long = 0L,
     val projectedMonthEndNetWorthCents: Long = 0L,
     val projectedMonthEndSavingsCents: Long = 0L,
+    val monthSettledNetCents: Long = 0L,
     val liquidBalanceCents: Long = 0L,
     val reserveBalanceCents: Long = 0L,
     val monthIncomeCents: Long = 0L,
@@ -168,13 +176,9 @@ class FireflyViewModel(
                     repository.initializeBrazilianPresetsIfNeeded()
                 }
             }
-            val generated = repository.processDueRecurrences()
-            if (generated > 0) {
-                snackbarMessage.value = if (generated == 1) {
-                    "1 transação recorrente foi lançada automaticamente."
-                } else {
-                    "$generated transações recorrentes foram lançadas automaticamente."
-                }
+            val migratedBills = repository.migrateLegacyBillsToFixedSeriesIfNeeded()
+            if (migratedBills > 0) {
+                snackbarMessage.value = "$migratedBills conta(s) a pagar convertidas em despesas Fixas."
             }
             isReady.value = true
         }
@@ -250,11 +254,38 @@ class FireflyViewModel(
         syncNotif: SyncAndNotifBundle
     ): FireflyUiState {
         val (monthStart, monthEnd) = BrazilianFormatters.yearMonthBounds(controls.yearMonth)
+        val (prevStart, prevEnd) = BrazilianFormatters.yearMonthBounds(controls.yearMonth.minusMonths(1))
         val today = BrazilianFormatters.currentEpochDay()
         val accountMap = core.accounts.associateBy { it.id }
         val categoryMap = core.categories.associateBy { it.id }
         val subcategoryMap = core.subcategories.associateBy { it.id }
         val budgetMap = core.budgets.associateBy { it.id }
+
+        val rf = controls.reportFilter
+        val (repStart, repEnd) = if (rf.range == ReportRange.CUSTOM) {
+            (rf.customStartEpochDay ?: monthStart) to (rf.customEndEpochDay ?: monthEnd)
+        } else {
+            val monthsCount = rf.range.months.coerceAtLeast(1)
+            val s = controls.yearMonth.minusMonths((monthsCount - 1).toLong()).atDay(1).toEpochDay()
+            val e = controls.yearMonth.atEndOfMonth().toEpochDay()
+            s to e
+        }
+
+        val filter = controls.filter
+        val filterStart = if (filter.onlySelectedMonth) monthStart else (filter.startEpochDay ?: minOf(monthStart, prevStart))
+        val filterEnd = if (filter.onlySelectedMonth) monthEnd else (filter.endEpochDay ?: maxOf(monthEnd, today + 30L))
+
+        val projStart = minOf(monthStart, prevStart, repStart, filterStart, today - 30L)
+        val projEnd = maxOf(monthEnd, prevEnd, repEnd, filterEnd, today + 7L)
+
+        val virtualFixedTransactions = SeriesProjectionEngine.projectSeriesForRange(
+            seriesList = planning.recurrences,
+            realTransactions = core.transactions,
+            accountsById = accountMap,
+            rangeStartEpochDay = projStart,
+            rangeEndEpochDay = projEnd
+        )
+        val combinedTransactions = core.transactions + virtualFixedTransactions
 
         val subsByCategory = core.subcategories.groupBy { it.categoryId }
         val categoriesWithSubs = core.categories.map { cat ->
@@ -266,7 +297,7 @@ class FireflyViewModel(
 
         val accountsWithBalance = computeAccountsWithBalance(
             accounts = core.accounts,
-            transactions = core.transactions,
+            transactions = combinedTransactions,
             monthStart = monthStart,
             monthEnd = monthEnd
         )
@@ -297,7 +328,7 @@ class FireflyViewModel(
             }
             .sumOf { it.currentBalanceCents }
 
-        val allTxDisplays = core.transactions.map { tx ->
+        val allTxDisplays = combinedTransactions.map { tx ->
             val sourceAcc = accountMap[tx.sourceAccountId]
             val cat = tx.categoryId?.let { categoryMap[it] }
             val sub = tx.subcategoryId?.let { subcategoryMap[it] }
@@ -326,8 +357,15 @@ class FireflyViewModel(
         val monthExpense = monthTxDisplays
             .filter { it.transaction.type == TransactionType.EXPENSE }
             .sumOf { it.transaction.amountCents }
+        val monthNet = monthIncome - monthExpense
+        val monthSettledIncome = monthTxDisplays
+            .filter { it.transaction.type == TransactionType.INCOME && it.transaction.isSettled }
+            .sumOf { it.transaction.amountCents }
+        val monthSettledExpense = monthTxDisplays
+            .filter { it.transaction.type == TransactionType.EXPENSE && it.transaction.isSettled }
+            .sumOf { it.transaction.amountCents }
+        val monthSettledNet = monthSettledIncome - monthSettledExpense
 
-        val (prevStart, prevEnd) = BrazilianFormatters.yearMonthBounds(controls.yearMonth.minusMonths(1))
         val prevMonthTxs = allTxDisplays.filter {
             val d = if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay
             d in prevStart..prevEnd
@@ -339,7 +377,6 @@ class FireflyViewModel(
             .filter { it.transaction.type == TransactionType.EXPENSE }
             .sumOf { it.transaction.amountCents }
 
-        val filter = controls.filter
         val ledgerCriteria = UnifiedFilterCriteria(
             query = filter.query,
             startEpochDay = if (filter.onlySelectedMonth) monthStart else filter.startEpochDay,
@@ -348,9 +385,19 @@ class FireflyViewModel(
             settlementFilter = filter.settlementFilter,
             accountId = filter.accountId,
             categoryId = filter.categoryId,
-            type = filter.type
+            type = filter.type,
+            launchNature = filter.launchNature
         )
         val filteredTx = applyUnifiedFilter(allTxDisplays, ledgerCriteria)
+
+        val upcomingDueExpenses = allTxDisplays
+            .filter { item ->
+                item.transaction.type == TransactionType.EXPENSE && !item.transaction.isSettled && run {
+                    val eff = if (item.isCreditCard) item.transaction.dueEpochDay else item.transaction.epochDay
+                    eff in (today - 30L)..(today + 5L)
+                }
+            }
+            .sortedBy { if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay }
 
         val todayDate = LocalDate.now()
         val daysInSelectedMonth = controls.yearMonth.lengthOfMonth()
@@ -433,28 +480,8 @@ class FireflyViewModel(
             )
         }
 
-        // Projeção no fim do mês selecionado (estritamente dentro do intervalo do mês):
-        // Economia do mês (Receitas - Despesas) - Contas a pagar pendentes do mês + Recorrências futuras de entrada - saídas
-        val unpaidBillsInMonth = billDisplays
-            .filter {
-                it.bill.active &&
-                    it.status != BillStatus.PAID_THIS_CYCLE &&
-                    it.bill.nextDueEpochDay in monthStart..monthEnd
-            }
-            .sumOf { it.averageAmountCents }
-        val recWindowStart = max(today + 1, monthStart)
-        val upcomingRecIncome = planning.recurrences
-            .filter { it.active && it.type == TransactionType.INCOME && it.nextRunEpochDay in recWindowStart..monthEnd }
-            .sumOf { it.amountCents }
-        val upcomingRecExpense = planning.recurrences
-            .filter { it.active && it.type == TransactionType.EXPENSE && it.nextRunEpochDay in recWindowStart..monthEnd }
-            .sumOf { it.amountCents }
-        val monthNet = monthIncome - monthExpense
-        val projectedMonthEndNetWorth = netWorth + upcomingRecIncome - upcomingRecExpense - unpaidBillsInMonth
-        val projectedMonthEndSavings = monthNet + upcomingRecIncome - upcomingRecExpense - unpaidBillsInMonth
-
         val tagSummaries = planning.tags.map { tag ->
-            val matching = allTxDisplays.filter { it.tags.contains(tag.name) }
+            val matching = allTxDisplays.filter { !it.isVirtualProjection && it.tags.contains(tag.name) }
             TagSummary(
                 tag = tag,
                 transactionCount = matching.size,
@@ -463,16 +490,6 @@ class FireflyViewModel(
                 totalIncomeCents = matching.filter { it.transaction.type == TransactionType.INCOME }
                     .sumOf { it.transaction.amountCents }
             )
-        }
-
-        val rf = controls.reportFilter
-        val (repStart, repEnd) = if (rf.range == ReportRange.CUSTOM) {
-            (rf.customStartEpochDay ?: monthStart) to (rf.customEndEpochDay ?: monthEnd)
-        } else {
-            val monthsCount = rf.range.months.coerceAtLeast(1)
-            val s = controls.yearMonth.minusMonths((monthsCount - 1).toLong()).atDay(1).toEpochDay()
-            val e = controls.yearMonth.atEndOfMonth().toEpochDay()
-            s to e
         }
 
         val reportCriteria = UnifiedFilterCriteria(
@@ -544,6 +561,7 @@ class FireflyViewModel(
             allTransactions = allTxDisplays,
             monthTransactions = monthTxDisplays,
             filteredTransactions = filteredTx,
+            upcomingDueExpenses = upcomingDueExpenses,
             reportTransactions = reportFiltered,
             reportExpenseMetrics = reportExpenseMetrics,
             reportIncomeMetrics = reportIncomeMetrics,
@@ -552,6 +570,7 @@ class FireflyViewModel(
             piggyBanks = piggyDisplays,
             bills = billDisplays,
             recurrences = recurrenceDisplays,
+            rawRecurrences = planning.recurrences,
             tagSummaries = tagSummaries,
             pendingNotifications = syncNotif.pendingNotifications,
             allNotifications = syncNotif.allNotifications,
@@ -560,8 +579,9 @@ class FireflyViewModel(
             totalAssetsCents = totalAssets,
             totalLiabilitiesCents = totalLiabilities,
             netWorthCents = netWorth,
-            projectedMonthEndNetWorthCents = projectedMonthEndNetWorth,
-            projectedMonthEndSavingsCents = projectedMonthEndSavings,
+            projectedMonthEndNetWorthCents = netWorth,
+            projectedMonthEndSavingsCents = monthNet,
+            monthSettledNetCents = monthSettledNet,
             liquidBalanceCents = liquidBalance,
             reserveBalanceCents = reserveBalance,
             monthIncomeCents = monthIncome,
@@ -593,6 +613,7 @@ class FireflyViewModel(
                 item.sourceAccountName.contains(criteria.query, ignoreCase = true) ||
                 item.tags.any { it.contains(criteria.query, ignoreCase = true) }
             val matchesType = criteria.type == null || tx.type == criteria.type
+            val matchesNature = criteria.launchNature == null || tx.launchNature == criteria.launchNature
             val matchesAccount = criteria.accountId == null ||
                 tx.sourceAccountId == criteria.accountId ||
                 tx.destinationAccountId == criteria.accountId
@@ -604,7 +625,7 @@ class FireflyViewModel(
                 SettlementFilter.PENDING -> !tx.isSettled
             }
 
-            matchesStart && matchesEnd && matchesQuery && matchesType &&
+            matchesStart && matchesEnd && matchesQuery && matchesType && matchesNature &&
                 matchesAccount && matchesCategory && matchesTag && matchesSettlement
         }
     }
@@ -811,13 +832,24 @@ class FireflyViewModel(
     fun saveTransaction(
         transaction: TransactionEntity,
         installmentCount: Int = 1,
-        amountIsTotal: Boolean = false
+        amountIsTotal: Boolean = false,
+        fixedFrequency: RecurrenceFrequency = RecurrenceFrequency.MONTHLY,
+        editScope: SeriesEditScope = SeriesEditScope.ONLY_THIS
     ) {
         viewModelScope.launch {
-            repository.saveTransaction(transaction, installmentCount, amountIsTotal)
+            repository.saveTransaction(
+                transaction = transaction,
+                installmentCount = installmentCount,
+                amountIsTotal = amountIsTotal,
+                fixedFrequency = fixedFrequency,
+                editScope = editScope
+            )
             snackbarMessage.value = when {
+                transaction.id != 0L && editScope == SeriesEditScope.ALL -> "Todos os registros da série foram atualizados."
+                transaction.id != 0L && editScope == SeriesEditScope.THIS_AND_FOLLOWING -> "Atualizado neste mês e nos próximos."
                 transaction.id != 0L -> "Transação atualizada."
                 installmentCount > 1 -> "$installmentCount parcelas registradas em R$."
+                transaction.launchNature == LaunchNature.FIXED -> "${transaction.type.labelPt} fixa registrada (projetada para os próximos meses)."
                 else -> "${transaction.type.labelPt} registrada em R$."
             }
         }
@@ -836,7 +868,8 @@ class FireflyViewModel(
         invoiceYearMonth: YearMonth,
         paidEpochDay: Long,
         invoiceTransactionIds: List<Long>,
-        paidAmountCents: Long
+        paidAmountCents: Long,
+        virtualInvoiceTransactions: List<TransactionEntity> = emptyList()
     ) {
         viewModelScope.launch {
             repository.payCreditCardInvoice(
@@ -845,7 +878,8 @@ class FireflyViewModel(
                 invoiceYearMonth = invoiceYearMonth,
                 paidEpochDay = paidEpochDay,
                 invoiceTransactionIds = invoiceTransactionIds,
-                paidAmountCents = paidAmountCents
+                paidAmountCents = paidAmountCents,
+                virtualInvoiceTransactions = virtualInvoiceTransactions
             )
             snackbarMessage.value = "Fatura ${cardAccount.name} paga com sucesso!"
         }
@@ -863,10 +897,22 @@ class FireflyViewModel(
     }
 
     fun deleteTransaction(transaction: TransactionEntity, showSnackbar: Boolean = true) {
+        deleteTransactionWithScope(transaction, SeriesEditScope.ONLY_THIS, showSnackbar)
+    }
+
+    fun deleteTransactionWithScope(
+        transaction: TransactionEntity,
+        scope: SeriesEditScope,
+        showSnackbar: Boolean = true
+    ) {
         viewModelScope.launch {
-            repository.deleteTransaction(transaction)
+            repository.deleteTransactionWithScope(transaction, scope)
             if (showSnackbar) {
-                snackbarMessage.value = "Transação excluída."
+                snackbarMessage.value = when (scope) {
+                    SeriesEditScope.ONLY_THIS -> "Transação excluída neste mês."
+                    SeriesEditScope.THIS_AND_FOLLOWING -> "Série encerrada a partir deste mês."
+                    SeriesEditScope.ALL -> "Todos os registros da série foram excluídos."
+                }
             }
         }
     }
@@ -1007,26 +1053,27 @@ class FireflyViewModel(
                     when (tx.type) {
                         TransactionType.INCOME -> {
                             if (tx.sourceAccountId == acc.id) {
-                                if (upToMonthEnd) balance += tx.amountCents
+                                // Saldo disponível em conta/carteira só considera lançamentos efetivados
+                                if (upToMonthEnd && tx.isSettled) balance += tx.amountCents
                                 if (inMonth) mIncome += tx.amountCents
                             }
                         }
                         TransactionType.EXPENSE -> {
                             if (tx.sourceAccountId == acc.id) {
-                                if (upToMonthEnd) balance -= tx.amountCents
+                                if (upToMonthEnd && tx.isSettled) balance -= tx.amountCents
                                 if (inMonth) {
                                     mExpense += tx.amountCents
                                     if (acc.type == AccountType.CREDIT_CARD) {
                                         invoiceThisMonth += tx.amountCents
                                     }
                                 }
-                                if (acc.type == AccountType.CREDIT_CARD && !tx.isSettled) {
+                                if (acc.type == AccountType.CREDIT_CARD && !tx.isSettled && (!tx.isVirtualProjection || upToMonthEnd)) {
                                     openCardDebt += tx.amountCents
                                 }
                             }
                         }
                         TransactionType.TRANSFER -> {
-                            if (tx.epochDay <= monthEnd) {
+                            if (tx.epochDay <= monthEnd && tx.isSettled) {
                                 if (tx.sourceAccountId == acc.id) {
                                     balance -= tx.amountCents
                                 }

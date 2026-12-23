@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.AccountEntity
 import com.example.data.model.CardBrand
+import com.example.data.model.LaunchNature
+import com.example.data.model.SeriesEditScope
 import com.example.data.model.TransactionDisplay
 import com.example.data.model.TransactionType
 import com.example.ui.theme.ExpenseCoral
@@ -400,6 +402,7 @@ fun TransactionRowItem(
     val statusLabel = when {
         tx.isSettled -> "Efetivada"
         isOverduePending -> "Vencida"
+        item.isVirtualProjection -> "Prevista"
         else -> "Pendente"
     }
     val statusBg = when {
@@ -499,6 +502,19 @@ fun TransactionRowItem(
                             style = MaterialTheme.typography.labelSmall,
                             color = statusFg,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    if (tx.launchNature == LaunchNature.FIXED) {
+                        MiniTagPill(
+                            label = "Fixa",
+                            background = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    } else if (tx.launchNature == LaunchNature.INSTALLMENT && tx.installmentTotal != null) {
+                        MiniTagPill(
+                            label = "${tx.installmentIndex ?: 1}/${tx.installmentTotal}",
+                            background = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
                     item.tags.take(2).forEach { tag ->
@@ -673,6 +689,74 @@ fun ConfirmDeleteDialog(
                 Text("Excluir")
             }
         },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+
+@Composable
+fun SeriesScopeSelectionDialog(
+    title: String,
+    description: String,
+    isDestructive: Boolean = false,
+    onSelectScope: (SeriesEditScope) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val accent = if (isDestructive) ExpenseCoral else MaterialTheme.colorScheme.primary
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SeriesEditScope.entries.forEach { scope ->
+                    val sub = if (isDestructive) {
+                        when (scope) {
+                            SeriesEditScope.ONLY_THIS -> "Remove ou pula somente esta ocorrência"
+                            SeriesEditScope.THIS_AND_FOLLOWING -> "Encerra a série a partir deste mês, mantendo meses passados"
+                            SeriesEditScope.ALL -> "Apaga todos os lançamentos da série, inclusive anteriores"
+                        }
+                    } else {
+                        scope.subtitlePt
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onSelectScope(scope) }
+                            .testTag("series_scope_${scope.name.lowercase()}"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = scope.labelPt,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (isDestructive && scope == SeriesEditScope.ALL) ExpenseCoral else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = sub,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancelar")

@@ -105,14 +105,12 @@ fun DashboardScreen(
     onOpenAccounts: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenSync: () -> Unit,
-    onQuickPayBill: (BillDisplay) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalJuliusColors.current
     val hideAmounts = LocalHideAmounts.current
-    val urgentBills = uiState.bills.filter {
-        it.bill.active && (it.status == BillStatus.OVERDUE || it.status == BillStatus.DUE_SOON)
-    }
+    val todayEpoch = BrazilianFormatters.currentEpochDay()
+    val upcomingDueExpenses = uiState.upcomingDueExpenses
     val liquidAccounts = uiState.accounts.filter {
         it.account.active && (
             it.account.type == AccountType.CHECKING_PIX ||
@@ -253,11 +251,11 @@ fun DashboardScreen(
             )
         }
 
-        // Hero Card: Economia Mensal (Receitas - Despesas do mês)
+        // Hero Card: Economia Mensal (Receitas - Despesas do mês, incluindo estimativas pendentes)
         item {
             MonthlySavingsHeroCard(
                 monthlySavingsCents = uiState.monthNetCents,
-                projectedMonthEndSavingsCents = uiState.projectedMonthEndSavingsCents,
+                settledNetCents = uiState.monthSettledNetCents,
                 monthIncomeCents = uiState.monthIncomeCents,
                 monthExpenseCents = uiState.monthExpenseCents,
                 incomeCount = monthIncomeCount,
@@ -345,8 +343,8 @@ fun DashboardScreen(
             }
         }
 
-        // Urgent bills alert banner
-        if (urgentBills.isNotEmpty()) {
+        // Vencimentos próximos / atrasados (despesas fixas, parceladas ou variáveis pendentes)
+        if (upcomingDueExpenses.isNotEmpty()) {
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -367,35 +365,47 @@ fun DashboardScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Contas a pagar próximas",
+                                text = "Vencimentos próximos (${upcomingDueExpenses.size})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = colors.onWarningContainer
                             )
                         }
-                        urgentBills.take(2).forEach { billDisplay ->
+                        upcomingDueExpenses.take(3).forEach { txDisplay ->
+                            val effDate = if (txDisplay.isCreditCard) txDisplay.transaction.dueEpochDay else txDisplay.transaction.epochDay
+                            val statusText = when {
+                                effDate < todayEpoch -> "Atrasada"
+                                effDate == todayEpoch -> "Vence hoje"
+                                else -> "Vence ${BrazilianFormatters.formatDateBr(effDate)}"
+                            }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onEditTransaction(txDisplay) }
+                                    .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = billDisplay.bill.name,
+                                        text = txDisplay.transaction.description,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = colors.onWarningContainer
+                                        color = colors.onWarningContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${billDisplay.status.labelPt} • Venc. ${BrazilianFormatters.formatDateBr(billDisplay.bill.nextDueEpochDay)} • ${formatBrlRespectingPrivacy(billDisplay.averageAmountCents)}",
+                                        text = "$statusText • ${formatBrlRespectingPrivacy(txDisplay.transaction.amountCents)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.onWarningContainer.copy(alpha = 0.85f)
                                     )
                                 }
                                 FilledTonalButton(
-                                    onClick = { onQuickPayBill(billDisplay) },
-                                    modifier = Modifier.testTag("dashboard_pay_bill_${billDisplay.bill.id}")
+                                    onClick = { onToggleSettled(txDisplay.transaction) },
+                                    modifier = Modifier.testTag("dashboard_settle_due_${txDisplay.transaction.id}")
                                 ) {
-                                    Text("Pagar")
+                                    Text("Efetivar")
                                 }
                             }
                         }
@@ -476,36 +486,6 @@ fun DashboardScreen(
             }
         }
 
-        // Active recurrences badge if any
-        if (uiState.recurrences.any { it.recurrence.active }) {
-            item {
-                val activeCount = uiState.recurrences.count { it.recurrence.active }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.EventRepeat,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "$activeCount transação(ões) recorrente(s) ativa(s) monitorada(s)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
         // Recent transactions header
         item {
             SectionHeader(
@@ -539,7 +519,7 @@ fun DashboardScreen(
 @Composable
 private fun MonthlySavingsHeroCard(
     monthlySavingsCents: Long,
-    projectedMonthEndSavingsCents: Long,
+    settledNetCents: Long,
     monthIncomeCents: Long,
     monthExpenseCents: Long,
     incomeCount: Int,
@@ -621,9 +601,9 @@ private fun MonthlySavingsHeroCard(
                     style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp),
                     fontWeight = FontWeight.Bold
                 )
-                if (projectedMonthEndSavingsCents != monthlySavingsCents) {
+                if (settledNetCents != monthlySavingsCents) {
                     Text(
-                        text = "Previsto fim do mês: ${formatBrlRespectingPrivacy(projectedMonthEndSavingsCents)}",
+                        text = "Efetivado até agora: ${formatBrlRespectingPrivacy(settledNetCents)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.78f)
                     )

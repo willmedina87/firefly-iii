@@ -154,10 +154,13 @@ data class BackupRecurrence(
     val sourceAccountId: Long,
     val destinationAccountId: Long? = null,
     val categoryId: Long? = null,
+    val subcategoryId: Long? = null,
     val budgetId: Long? = null,
     val tagsCsv: String = "",
     val frequency: String,
     val nextRunEpochDay: Long,
+    val endEpochDay: Long? = null,
+    val skippedDaysCsv: String = "",
     val active: Boolean = true,
     val notes: String = ""
 )
@@ -290,9 +293,22 @@ object DataPortabilityManager {
             },
             recurrences = recurrences.map {
                 BackupRecurrence(
-                    it.id, it.title, it.type.name, it.amountCents, it.sourceAccountId,
-                    it.destinationAccountId, it.categoryId, it.budgetId, it.tagsCsv,
-                    it.frequency.name, it.nextRunEpochDay, it.active, it.notes
+                    id = it.id,
+                    title = it.title,
+                    type = it.type.name,
+                    amountCents = it.amountCents,
+                    sourceAccountId = it.sourceAccountId,
+                    destinationAccountId = it.destinationAccountId,
+                    categoryId = it.categoryId,
+                    subcategoryId = it.subcategoryId,
+                    budgetId = it.budgetId,
+                    tagsCsv = it.tagsCsv,
+                    frequency = it.frequency.name,
+                    nextRunEpochDay = it.nextRunEpochDay,
+                    endEpochDay = it.endEpochDay,
+                    skippedDaysCsv = it.skippedDaysCsv,
+                    active = it.active,
+                    notes = it.notes
                 )
             },
             tags = tags.map { BackupTag(it.id, it.name, it.colorHex) }
@@ -379,12 +395,22 @@ object DataPortabilityManager {
             },
             recurrences = payload.recurrences.map {
                 RecurrenceEntity(
-                    it.id, it.title,
-                    TransactionType.entries.firstOrNull { t -> t.name == it.type } ?: TransactionType.EXPENSE,
-                    it.amountCents, it.sourceAccountId, it.destinationAccountId, it.categoryId,
-                    it.budgetId, it.tagsCsv,
-                    RecurrenceFrequency.entries.firstOrNull { f -> f.name == it.frequency } ?: RecurrenceFrequency.MONTHLY,
-                    it.nextRunEpochDay, it.active, it.notes
+                    id = it.id,
+                    title = it.title,
+                    type = TransactionType.entries.firstOrNull { t -> t.name == it.type } ?: TransactionType.EXPENSE,
+                    amountCents = it.amountCents,
+                    sourceAccountId = it.sourceAccountId,
+                    destinationAccountId = it.destinationAccountId,
+                    categoryId = it.categoryId,
+                    subcategoryId = it.subcategoryId,
+                    budgetId = it.budgetId,
+                    tagsCsv = it.tagsCsv,
+                    frequency = RecurrenceFrequency.entries.firstOrNull { f -> f.name == it.frequency } ?: RecurrenceFrequency.MONTHLY,
+                    nextRunEpochDay = it.nextRunEpochDay,
+                    endEpochDay = it.endEpochDay,
+                    skippedDaysCsv = it.skippedDaysCsv,
+                    active = it.active,
+                    notes = it.notes
                 )
             },
             tags = payload.tags.map { TagEntity(it.id, it.name, it.colorHex) }

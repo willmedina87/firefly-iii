@@ -69,7 +69,9 @@ data class TransactionEntity(
     val launchNature: LaunchNature = LaunchNature.VARIABLE,
     val installmentIndex: Int? = null,
     val installmentTotal: Int? = null
-)
+) {
+    val isVirtualProjection: Boolean get() = id < 0L
+}
 
 @Entity(tableName = "piggy_banks")
 data class PiggyBankEntity(
@@ -117,10 +119,13 @@ data class RecurrenceEntity(
     val sourceAccountId: Long,
     val destinationAccountId: Long? = null,
     val categoryId: Long? = null,
+    val subcategoryId: Long? = null,
     val budgetId: Long? = null,
     val tagsCsv: String = "",
     val frequency: RecurrenceFrequency = RecurrenceFrequency.MONTHLY,
     val nextRunEpochDay: Long,
+    val endEpochDay: Long? = null,
+    val skippedDaysCsv: String = "",
     val active: Boolean = true,
     val notes: String = ""
 )

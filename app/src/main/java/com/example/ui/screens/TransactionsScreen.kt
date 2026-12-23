@@ -59,6 +59,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.model.LaunchNature
+import com.example.data.model.SeriesEditScope
 import com.example.data.model.SettlementFilter
 import com.example.data.model.TransactionDisplay
 import com.example.data.model.TransactionEntity
@@ -70,6 +72,7 @@ import com.example.ui.components.BrlAmountText
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MonthSelectorBar
 import com.example.ui.components.PendingNotificationsBanner
+import com.example.ui.components.SeriesScopeSelectionDialog
 import com.example.ui.components.TransactionRowItem
 import com.example.ui.theme.LocalJuliusColors
 import com.example.util.BrazilianFormatters
@@ -85,7 +88,7 @@ fun TransactionsScreen(
     onClearFilters: () -> Unit,
     onEditTransaction: (TransactionDisplay) -> Unit,
     onToggleSettled: (TransactionEntity) -> Unit,
-    onSwipeDeleteTransaction: (TransactionEntity) -> Unit,
+    onSwipeDeleteTransaction: (TransactionEntity, SeriesEditScope) -> Unit,
     onNewTransaction: (TransactionType) -> Unit,
     onOpenPdfExport: () -> Unit,
     onExportCsv: () -> Unit,
@@ -103,6 +106,7 @@ fun TransactionsScreen(
     }
 
     var showFiltersSheet by remember { mutableStateOf(false) }
+    var pendingSeriesDeleteTx by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val advancedFilterCount = remember(filter) {
         listOfNotNull(
@@ -116,6 +120,7 @@ fun TransactionsScreen(
 
     val hasActiveFilters = filter.query.isNotBlank() ||
         filter.type != null ||
+        filter.launchNature != null ||
         advancedFilterCount > 0
 
     // Agrupamento cronológico por dia (data efetiva: vencimento no cartão, lançamento nas demais contas)
@@ -259,10 +264,38 @@ fun TransactionsScreen(
                 }
                 item {
                     FilterChip(
-                        selected = filter.type == null,
-                        onClick = { onUpdateFilter { it.copy(type = null) } },
+                        selected = filter.type == null && filter.launchNature == null,
+                        onClick = { onUpdateFilter { it.copy(type = null, launchNature = null) } },
                         label = { Text("Todas") },
                         modifier = Modifier.testTag("filter_type_all")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = filter.launchNature == LaunchNature.FIXED,
+                        onClick = {
+                            onUpdateFilter { cur ->
+                                cur.copy(
+                                    launchNature = if (cur.launchNature == LaunchNature.FIXED) null else LaunchNature.FIXED
+                                )
+                            }
+                        },
+                        label = { Text("Fixas") },
+                        modifier = Modifier.testTag("filter_nature_fixed")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = filter.launchNature == LaunchNature.INSTALLMENT,
+                        onClick = {
+                            onUpdateFilter { cur ->
+                                cur.copy(
+                                    launchNature = if (cur.launchNature == LaunchNature.INSTALLMENT) null else LaunchNature.INSTALLMENT
+                                )
+                            }
+                        },
+                        label = { Text("Parceladas") },
+                        modifier = Modifier.testTag("filter_nature_installment")
                     )
                 }
                 items(TransactionType.entries) { type ->
@@ -455,16 +488,24 @@ fun TransactionsScreen(
                 }
 
                 items(dayTxs, key = { it.transaction.id }) { txDisplay ->
+                    val tx = txDisplay.transaction
+                    val isSeriesTx = (tx.launchNature == LaunchNature.FIXED && tx.recurrenceId != null) ||
+                        (tx.launchNature == LaunchNature.INSTALLMENT && (tx.installmentTotal ?: 1) > 1)
                     val dismissState = rememberSwipeToDismissBoxState(
                         confirmValueChange = { value ->
                             when (value) {
                                 SwipeToDismissBoxValue.StartToEnd -> {
-                                    onToggleSettled(txDisplay.transaction)
+                                    onToggleSettled(tx)
                                     false
                                 }
                                 SwipeToDismissBoxValue.EndToStart -> {
-                                    onSwipeDeleteTransaction(txDisplay.transaction)
-                                    true
+                                    if (isSeriesTx) {
+                                        pendingSeriesDeleteTx = tx
+                                        false
+                                    } else {
+                                        onSwipeDeleteTransaction(tx, SeriesEditScope.ONLY_THIS)
+                                        true
+                                    }
                                 }
                                 SwipeToDismissBoxValue.Settled -> false
                             }
@@ -536,6 +577,20 @@ fun TransactionsScreen(
                 }
             }
         }
+    }
+
+    pendingSeriesDeleteTx?.let { targetTx ->
+        val kindLabel = if (targetTx.launchNature == LaunchNature.FIXED) "fixo" else "parcelado"
+        SeriesScopeSelectionDialog(
+            title = "Excluir lançamento $kindLabel",
+            description = "Escolha o escopo da exclusão para '${targetTx.description}' (${BrazilianFormatters.formatBrl(targetTx.amountCents)}):",
+            isDestructive = true,
+            onSelectScope = { scope ->
+                pendingSeriesDeleteTx = null
+                onSwipeDeleteTransaction(targetTx, scope)
+            },
+            onDismiss = { pendingSeriesDeleteTx = null }
+        )
     }
 
     if (showFiltersSheet) {

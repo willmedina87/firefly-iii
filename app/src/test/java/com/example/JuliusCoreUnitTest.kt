@@ -300,4 +300,153 @@ class JuliusCoreUnitTest {
             .sumOf { it.currentBalanceCents }
         assertEquals(495_000L, febLiquid)
     }
+
+    @Test
+    fun seriesProjectionEngine_projectsFutureMonthsWithoutDriftOrRetroactivity() {
+        val checking = AccountEntity(id = 1L, name = "Conta Corrente", type = AccountType.CHECKING_PIX)
+        val accountsById = mapOf(1L to checking)
+
+        val jan31 = LocalDate.of(2026, 1, 31).toEpochDay()
+        val series = com.example.data.model.RecurrenceEntity(
+            id = 500L,
+            title = "Aluguel",
+            type = TransactionType.EXPENSE,
+            amountCents = 200_000L,
+            sourceAccountId = 1L,
+            frequency = com.example.data.model.RecurrenceFrequency.MONTHLY,
+            nextRunEpochDay = jan31,
+            endEpochDay = LocalDate.of(2026, 5, 31).toEpochDay(),
+            skippedDaysCsv = "2026-04",
+            active = true
+        )
+        // Janeiro já materializado
+        val janMaterialized = TransactionEntity(
+            id = 1001L,
+            description = "Aluguel",
+            amountCents = 200_000L,
+            type = TransactionType.EXPENSE,
+            epochDay = jan31,
+            dueEpochDay = jan31,
+            isSettled = true,
+            launchNature = com.example.data.model.LaunchNature.FIXED,
+            sourceAccountId = 1L,
+            recurrenceId = 500L
+        )
+
+        // Nunca retroage para Dezembro/2025
+        val decProjections = com.example.util.SeriesProjectionEngine.projectSeriesForRange(
+            seriesList = listOf(series),
+            realTransactions = listOf(janMaterialized),
+            accountsById = accountsById,
+            rangeStartEpochDay = LocalDate.of(2025, 12, 1).toEpochDay(),
+            rangeEndEpochDay = LocalDate.of(2025, 12, 31).toEpochDay()
+        )
+        assertTrue(decProjections.isEmpty())
+
+        // De Jan a Jun/2026: Jan já materializado, Abr pulado, Jun após endEpochDay -> projeta Fev 28, Mar 31 e Mai 31
+        val projected = com.example.util.SeriesProjectionEngine.projectSeriesForRange(
+            seriesList = listOf(series),
+            realTransactions = listOf(janMaterialized),
+            accountsById = accountsById,
+            rangeStartEpochDay = LocalDate.of(2026, 1, 1).toEpochDay(),
+            rangeEndEpochDay = LocalDate.of(2026, 6, 30).toEpochDay()
+        )
+        assertEquals(3, projected.size)
+        assertEquals(LocalDate.of(2026, 2, 28), LocalDate.ofEpochDay(projected[0].epochDay))
+        assertEquals(LocalDate.of(2026, 3, 31), LocalDate.ofEpochDay(projected[1].epochDay))
+        assertEquals(LocalDate.of(2026, 5, 31), LocalDate.ofEpochDay(projected[2].epochDay))
+        assertTrue(projected.all { it.isVirtualProjection && !it.isSettled && it.recurrenceId == 500L })
+    }
+
+    @Test
+    fun liquidBalance_countsOnlySettledWhileMonthlySavingsIncludesPendingFixed() {
+        val checking = AccountEntity(id = 1L, name = "Conta Corrente", type = AccountType.CHECKING_PIX)
+        val marStart = LocalDate.of(2026, 3, 1).toEpochDay()
+        val marEnd = LocalDate.of(2026, 3, 31).toEpochDay()
+
+        val salarySettled = TransactionEntity(
+            id = 10L,
+            description = "Salário",
+            amountCents = 500_000L,
+            type = TransactionType.INCOME,
+            epochDay = LocalDate.of(2026, 3, 5).toEpochDay(),
+            dueEpochDay = LocalDate.of(2026, 3, 5).toEpochDay(),
+            isSettled = true,
+            launchNature = com.example.data.model.LaunchNature.FIXED,
+            sourceAccountId = 1L
+        )
+        val rentPendingProjected = TransactionEntity(
+            id = -999L,
+            description = "Aluguel",
+            amountCents = 200_000L,
+            type = TransactionType.EXPENSE,
+            epochDay = LocalDate.of(2026, 3, 10).toEpochDay(),
+            dueEpochDay = LocalDate.of(2026, 3, 10).toEpochDay(),
+            isSettled = false,
+            launchNature = com.example.data.model.LaunchNature.FIXED,
+            sourceAccountId = 1L,
+            recurrenceId = 500L
+        )
+
+        val accounts = com.example.ui.FireflyViewModel.computeAccountsWithBalance(
+            accounts = listOf(checking),
+            transactions = listOf(salarySettled, rentPendingProjected),
+            monthStart = marStart,
+            monthEnd = marEnd
+        )
+        val acc = accounts.first()
+        // Conta Corrente só contabiliza efetivados (Salário = 5000)
+        assertEquals(500_000L, acc.currentBalanceCents)
+        // Economia Mensal inclui estimativas pendentes (5000 - 2000 = 3000)
+        assertEquals(300_000L, acc.monthIncomeCents - acc.monthExpenseCents)
+    }
+
+    @Test
+    fun aiContextBuilder_respectsPrivacyLevelsAndSerializesJson() {
+        val tx = TransactionEntity(
+            id = 1L,
+            description = "Aluguel Apartamento",
+            amountCents = 200_000L,
+            type = TransactionType.EXPENSE,
+            epochDay = LocalDate.of(2026, 3, 10).toEpochDay(),
+            isSettled = false,
+            launchNature = com.example.data.model.LaunchNature.FIXED,
+            sourceAccountId = 1L
+        )
+        val disp = TransactionDisplay(
+            transaction = tx,
+            sourceAccountName = "Conta Corrente",
+            destinationAccountName = null,
+            categoryName = "Moradia",
+            subcategoryName = "Aluguel",
+            categoryColorHex = 0xFF7C3AED,
+            categoryIconKey = "home",
+            budgetName = null,
+            tags = emptyList()
+        )
+        val state = com.example.ui.FireflyUiState(
+            selectedYearMonth = java.time.YearMonth.of(2026, 3),
+            monthTransactions = listOf(disp),
+            monthIncomeCents = 500_000L,
+            monthExpenseCents = 200_000L,
+            monthNetCents = 300_000L,
+            liquidBalanceCents = 500_000L
+        )
+
+        val agg = com.example.ai.FinancialContextBuilder.buildSnapshot(
+            uiState = state,
+            privacyLevel = com.example.ai.AiPrivacyLevel.AGGREGATED_ONLY
+        )
+        assertTrue(agg.transactions.isEmpty())
+        assertEquals(200_000L, agg.fixedExpenseCents)
+        assertEquals("Moradia", agg.topExpenseCategories.first().categoryName)
+        assertTrue(com.example.ai.FinancialContextBuilder.toJson(agg).contains("\"fixedExpenseCents\":200000"))
+
+        val detailed = com.example.ai.FinancialContextBuilder.buildSnapshot(
+            uiState = state,
+            privacyLevel = com.example.ai.AiPrivacyLevel.DETAILED_TRANSACTIONS
+        )
+        assertEquals(1, detailed.transactions.size)
+        assertEquals("Aluguel Apartamento", detailed.transactions.first().description)
+    }
 }

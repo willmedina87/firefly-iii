@@ -29,7 +29,9 @@ data class TransactionDisplay(
     val tags: List<String>,
     val isCreditCard: Boolean = false,
     val sourceCardBrand: CardBrand = CardBrand.NONE
-)
+) {
+    val isVirtualProjection: Boolean get() = transaction.isVirtualProjection
+}
 
 data class ReportSummaryMetrics(
     val totalCents: Long = 0L,
@@ -48,7 +50,8 @@ data class UnifiedFilterCriteria(
     val settlementFilter: SettlementFilter = SettlementFilter.ALL,
     val accountId: Long? = null,
     val categoryId: Long? = null,
-    val type: TransactionType? = null
+    val type: TransactionType? = null,
+    val launchNature: LaunchNature? = null
 )
 
 data class BudgetProgress(

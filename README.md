@@ -1,34 +1,29 @@
 # Julius — Controle Financeiro Pessoal (Android)
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.1.1-0B6E53)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.2.0-0B6E53)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-0B6E53?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
-![Room](https://img.shields.io/badge/Room-SQLite%20v4-4285F4?logo=sqlite&logoColor=white)
+![Room](https://img.shields.io/badge/Room-SQLite%20v5-4285F4?logo=sqlite&logoColor=white)
 ![Firebase](https://img.shields.io/badge/Firebase-Auth%20%2B%20Firestore-FFCA28?logo=firebase&logoColor=black)
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-APK%20Automatizado-2088FF?logo=githubactions&logoColor=white)
 
-**Julius** é um aplicativo Android nativo de gestão financeira pessoal feito 100% em **Português do Brasil (`pt-BR`)**, com moeda **Real Brasileiro (`R$`)**, datas no padrão **`DD/MM/AAAA`**, arquitetura **offline-first** (Room SQLite), **sincronização em tempo real entre dispositivos** via Firebase (ou uso **100% offline**), **captura inteligente de notificações bancárias e SMS**, **gestão de faturas de cartão**, **bloqueio por biometria/PIN** e **backup/importação em CSV, JSON, OFX e PDF**.
+**Julius** é um aplicativo Android nativo de gestão financeira pessoal feito 100% em **Português do Brasil (`pt-BR`)**, com moeda **Real Brasileiro (`R$`)**, datas no padrão **`DD/MM/AAAA`**, arquitetura **offline-first** (Room SQLite), **sincronização em tempo real entre dispositivos** via Firebase (ou uso **100% offline**), **projeção automática de receitas e despesas fixas/parceladas**, **captura inteligente de notificações bancárias e SMS**, **gestão de faturas de cartão**, **bloqueio por biometria/PIN** e **backup/importação em CSV, JSON, OFX e PDF**.
 
 ---
 
-## Novidades (`1.1.x`)
+## Novidades (`1.2.0`)
 
-- **Economia Mensal & Composição Clicável**: o cartão principal exibe a **Economia Mensal** (`Receitas − Despesas` do mês, iniciando zerada no primeiro mês). Toque em **Receitas** ou **Despesas** para abrir a lista detalhada de todos os lançamentos que compõem aquele resultado.
-- **Contêiner "Conta Corrente e Carteira"**: saldos disponíveis em conta corrente/Pix e carteira exibidos em um contêiner dedicado logo abaixo da Economia Mensal, sem misturar faturas futuras de cartão.
-- **Menu Lateral Expansivo de Ajustes**: toque no **ícone do app Julius** (no canto superior esquerdo) para abrir o menu lateral com tema, privacidade, biometria, lembretes, backup/importação e atalhos de gestão.
-- **Modo Escuro (Dark Mode)** configurável (*Sistema*, *Claro* ou *Escuro*) com ajuste automático das barras do Android.
-- **Modo Privacidade ("Olho Mágico")**: oculte instantaneamente todos os saldos e valores em `R$` (`R$ •••••`) com um toque no cabeçalho do painel.
-- **Tipografia Multi-Peso Real**: 12 arquivos `.ttf` locais (*Plus Jakarta Sans*, *Inter* e *JetBrains Mono* em Regular, Medium, SemiBold e Bold).
-- **Extrato Modernizado**: filtros avançados em `ModalBottomSheet` (incluindo **Categoria**), agrupamento cronológico por dia (`Hoje`, `Ontem`, `Amanhã`, dia da semana) com subtotal diário e **gestos de swipe** (direita = efetivar/pendente; esquerda = excluir com **"Desfazer"**).
-- **Lançamento Mais Rápido e Parcelamento Exato**: valor em destaque, seção expansível *"Mais detalhes"*, botão **"Duplicar lançamento"** e modo **Valor Total × Valor da Parcela** com ajuste exato dos centavos residuais na 1ª parcela.
-- **Faturas de Cartão & "Pagar Fatura" em 1 toque**: detalhe da fatura do mês com quitação automática via transferência + suporte a **12 marcas de bancos brasileiros**.
-- **Orçamentos Ligados a Categorias**: acompanhe o teto mensal de forma automática com indicador de **ritmo do mês** (`%` decorrido).
-- **Relatórios Interativos**: comparativo mensal nos KPIs (`% vs ant.`), gráfico de barras clicável com resumo do mês e gráfico de rosca clicável com *drill-down* direto para o Extrato.
-- **Notificações Inteligentes**: sub-abas **Fila / Histórico / Regras**, regras aprendidas por estabelecimento, ações em lote (**Confirmar todas / Ignorar todas**), restauração de avisos ignorados e reconhecimento aprimorado para notificações do Nubank.
-- **Segurança e Modo Offline**: bloqueio por **Biometria / PIN do aparelho** (`BiometricPrompt`) e opção *"Continuar apenas offline neste aparelho"*.
-- **Backup, Exportação e Importação**: exportação **CSV** compatível com Excel Brasil (UTF-8 BOM + `;`), backup/restauração completa em **JSON**, importação de extratos **OFX/CSV** (Nubank, Inter e bancos BR) com deduplicação e exportação em **PDF**.
-- **Lembretes Diários e Atalhos do Android**: notificações diárias de boletos a vencer via `WorkManager` e **App Shortcuts** no ícone do app (*Nova Despesa*, *Nova Receita* e *Notificações*).
+- **Lançamentos Fixos Projetados em Todos os Meses Futuros**: ao registrar uma despesa ou receita como **Fixa** (mensal por padrão, ou semanal/bimestral/trimestral/anual em *Mais detalhes*), ela passa a constar automaticamente como **Prevista** em todos os meses futuros sob demanda — sem retroagir para meses anteriores e sem inflar o banco ou o Firestore.
+- **Edição e Exclusão em 3 Escopos (Fixas e Parceladas)**: ao editar qualquer campo (valor real, data, conta, categoria, descrição) ou excluir um lançamento Fixo ou Parcelado, escolha entre:
+  1. **Somente neste mês** (altera/pula apenas aquela ocorrência);
+  2. **Neste mês e nos próximos** (atualiza/encerra daqui em diante, preservando o histórico passado);
+  3. **Todos os registros** (aplica inclusive nos meses anteriores, mantendo o status de pagamento).
+- **Fluxo Unificado (Fim da Duplicidade)**: `Mais → Recorr.` e `Planejar → Contas a Pagar` foram unificados nos **Lançamentos Fixos**, com migração automática de registros antigos. O alerta do Painel e os lembretes diários agora monitoram **todas as despesas pendentes vencendo ou atrasadas**.
+- **Regra Clara de Saldos**: **Economia Mensal** soma efetivadas + pendentes/previstas (estimativa completa do mês, com linha *"Efetivado até agora"*), enquanto **Conta Corrente e Carteira** contabiliza **apenas lançamentos efetivados**.
+- **Filtros Rápidos `Fixas` e `Parceladas`**: novos chips no topo do Extrato (e atalho no menu lateral) para localizar séries em 1 toque.
+- **Base Arquitetural para IA (`com.example.ai`)**: contrato agnóstico (`FinancialAiProvider` + `FinancialContextSnapshot` em JSON com níveis de privacidade) pronto para plugar **Firebase AI Logic (Gemini)** ou **API Key própria (Gemini/OpenAI)** para análises, inferências e sugestões futuras.
+- **Painel & Navegação (`1.1.x`)**: **Economia Mensal** com composição clicável de Receitas/Despesas, contêiner dedicado **Conta Corrente e Carteira**, **menu lateral expansivo** ao clicar no ícone do app, **Modo Escuro**, **Modo Privacidade ("Olho Mágico")**, fontes multi-peso, **Faturas de Cartão** (12 bancos BR), **Orçamentos por Categoria**, **Relatórios interativos**, **Notificações inteligentes com regras aprendidas**, **Biometria/PIN**, **Modo Offline**, **CSV/JSON/OFX/PDF** e **App Shortcuts**.
 
 ---
 
@@ -66,43 +61,41 @@
 O Julius é organizado em **5 abas principais** na barra inferior (e barra lateral adaptativa em tablets/dobráveis), um **menu lateral expansivo** no ícone do app e o botão flutuante **`+`** sempre acessível para novos lançamentos.
 
 ### 1. Início (Painel Principal)
-- **Menu Lateral no Ícone do App**: toque no ícone do Julius no topo esquerdo para expandir o menu lateral com tema, modo privacidade, biometria, lembretes, backup/importação e atalhos de gestão.
-- **Economia Mensal (`Receitas − Despesas`)**: exibe a diferença entre receitas e despesas do mês selecionado (iniciando zerada no primeiro mês), taxa de poupança e previsão de fechamento do mês, com atalho **"Hoje"** no seletor mensal.
-- **Composição Clicável de Receitas e Despesas**: toque em **Receitas** ou **Despesas** dentro do cartão principal para abrir a relação completa de lançamentos que compõem o valor, com opção de editar ou abrir no Extrato.
-- **Conta Corrente e Carteira**: contêiner dedicado logo abaixo exibindo o saldo disponível em conta corrente/Pix e carteira (além de um resumo de poupança/investimentos quando houver).
+- **Menu Lateral no Ícone do App**: toque no ícone do Julius no topo esquerdo para expandir o menu lateral com tema, modo privacidade, biometria, lembretes, backup/importação e atalhos (incluindo *Despesas e receitas fixas*).
+- **Economia Mensal (`Receitas − Despesas`)**: exibe a estimativa completa do mês (efetivadas + pendentes/previstas, iniciando zerada no primeiro mês), taxa de poupança e a linha *"Efetivado até agora"* quando houver itens pendentes.
+- **Composição Clicável de Receitas e Despesas**: toque em **Receitas** ou **Despesas** dentro do cartão principal para abrir a relação completa de lançamentos que compõem o valor, com opção de efetivar, editar ou abrir no Extrato.
+- **Conta Corrente e Carteira**: contêiner dedicado logo abaixo exibindo o saldo real disponível (somente lançamentos efetivados) em conta corrente/Pix e carteira, além de resumo de poupança/investimentos quando houver.
 - **Modo Privacidade ("Olho Mágico")**: ícone no cabeçalho que mascara todos os valores em `R$` na tela.
 - **Contas e Cartões Brasileiros**: já vem pronto com contas iniciais editáveis e abre a **fatura do mês** ao tocar em um cartão de crédito.
-- **Alertas Inteligentes**: destaca contas a pagar próximas do vencimento ou atrasadas e exibe banner rápido quando há notificações bancárias pendentes.
+- **Alertas de Vencimentos Próximos**: destaca despesas pendentes (fixas, parceladas ou variáveis) vencendo em breve ou atrasadas, com botão **Efetivar** em 1 toque, além de banner para notificações bancárias pendentes.
 - **Últimos Lançamentos**: acesso direto para editar transações ou alternar entre efetivadas e pendentes.
 
 ### 2. Extrato e Calendário (`DD/MM/AAAA`)
-- **Despesas, Receitas e Transferências**: controle completo de entradas, saídas e movimentações entre contas próprias.
+- **Despesas, Receitas, Transferências, Fixas e Parceladas**: controle completo com projeção ilimitada sob demanda das séries **Fixas** (marcadas como `Prevista` / `Fixa`) e agrupamento por série das **Parceladas**.
 - **Agrupamento Diário com Subtotal**: cabeçalhos relativos (`Hoje`, `Ontem`, `Amanhã`, dia da semana) mostrando o saldo do dia.
-- **Gestos de Swipe**: deslize para a **direita** para marcar como efetivada/pendente ou para a **esquerda** para excluir com opção **"Desfazer"** na Snackbar.
-- **Filtros Avançados em Bottom Sheet**: interface limpa com folha de filtros para texto, tipo, conta, **categoria**, período personalizado, status (efetivado/pendente) e tags (`#pix`, `#fixo`, `#parcelado`, etc.), além de exportação **CSV** rápida.
-- **Formulário Rápido de Lançamento**: valor em destaque, campos opcionais recolhidos em **"Mais detalhes"**, botão **"Duplicar lançamento"**, máscara automática **`DD/MM/AAAA`** com calendário Material 3 e **parcelamento pelo Valor Total ou Valor da Parcela** (centavos residuais alocados automaticamente na 1ª parcela).
+- **Gestos de Swipe**: deslize para a **direita** para efetivar/pendente em 1 toque (materializando projeções automaticamente) ou para a **esquerda** para excluir (com seletor de **3 escopos** para séries Fixas/Parceladas ou **"Desfazer"** para lançamentos avulsos).
+- **Chips Rápidos e Filtros Avançados**: chips `Todas`, `Fixas`, `Parceladas`, `Despesa`, `Receita` e `Transferência`, mais folha de filtros avançados (conta, **categoria**, período personalizado, status e tags) e exportação **CSV**.
+- **Formulário Rápido de Lançamento**: valor em destaque, seção expansível **"Mais detalhes"** (incluindo periodicidade das Fixas), botão **"Duplicar lançamento"**, calendário `DD/MM/AAAA`, **parcelamento pelo Valor Total ou Valor da Parcela** e **edição/exclusão em 3 escopos**.
 
-### 3. Planejar (Orçamentos, Cofrinhos e Contas a Pagar)
-- **Orçamentos Mensais por Categoria**: vincule um orçamento diretamente a uma categoria (`Auto: <Categoria>`) para contabilizar gastos automaticamente, com barra de progresso semântica, limite diário restante e **indicador de ritmo do mês (`%`)**.
+### 3. Planejar (Orçamentos e Cofrinhos)
+- **Orçamentos Mensais por Categoria**: vincule um orçamento diretamente a uma categoria (`Auto: <Categoria>`) para contabilizar gastos automaticamente (incluindo projeções de despesas Fixas em meses futuros), com barra de progresso semântica, limite diário restante e **indicador de ritmo do mês (`%`)**.
 - **Cofrinhos (Metas Financeiras)**: acompanhe objetivos (reserva de emergência, viagens, compras) com aportes, resgates e progresso percentual.
-- **Contas a Pagar**: cadastre boletos e assinaturas e marque como pago com **1 toque** — o Julius cria automaticamente a despesa correspondente no extrato.
 
 ### 4. Relatórios e Exportação (PDF e CSV)
-- **KPIs com Comparativo Mensal**: exibe variação percentual em relação ao período anterior (`% vs ant.`) e taxa de poupança.
+- **KPIs com Comparativo Mensal**: exibe variação percentual em relação ao período anterior (`% vs ant.`) e taxa de poupança, incluindo estimativas Fixas em meses futuros.
 - **Gráfico de Barras Interativo (`Receitas × Despesas`)**: toque em qualquer barra para inspecionar o resumo do mês selecionado.
 - **Gráfico de Rosca Interativo por Categoria**: destaque a fatia tocada e use **"Ver extrato"** para abrir os lançamentos filtrados diretamente na aba Extrato.
 - **Filtros em Bottom Sheet**: analise mês atual, 3, 6, 12 meses ou período personalizado, filtrando por conta ou categoria.
 - **Exportação em PDF e CSV**: gere relatórios em PDF formatados para compartilhar (WhatsApp, e-mail, Drive) ou exporte a planilha CSV.
 
-### 5. Mais (7 Sub-abas de Gestão e Ajustes)
-Em **Mais**, navegue pelas abas: **`Contas`**, **`Categorias`**, **`Recorr.`**, **`Tags`**, **`Notificações`**, **`Sincronizar`** e **`Ajustes`**.
+### 5. Mais (6 Sub-abas de Gestão e Ajustes)
+Em **Mais**, navegue pelas abas: **`Contas`**, **`Categorias`**, **`Tags`**, **`Notificações`**, **`Sincronizar`** e **`Ajustes`**.
 - **Contas e Cartões**: configure limite, fechamento, vencimento, cores e bandeira/banco.
 - **Categorias e Subcategorias**: personalize cores, ícones e subcategorias de despesa/receita.
-- **Transações Recorrentes (`Recorr.`)**: agende lançamentos fixos (salário, aluguel, streaming) com disparo automático ou manual.
 - **Etiquetas (`Tags`)**: organize gastos transversais entre diferentes categorias.
 - **Notificações**: gerencie a fila de captura, histórico, regras aprendidas e simulador de avisos.
 - **Sincronizar**: conecte dispositivos via código de convite de 6 caracteres.
-- **Ajustes**: tema (Sistema/Claro/Escuro), Modo Privacidade, Bloqueio por Biometria/PIN, Lembretes de Contas a Pagar, Backup/Restauração JSON, Exportação CSV e Importação de extratos OFX/CSV (além da opção de vincular a conta Google para quem iniciou offline).
+- **Ajustes**: tema (Sistema/Claro/Escuro), Modo Privacidade, Bloqueio por Biometria/PIN, Lembretes de vencimentos, Backup/Restauração JSON, Exportação CSV e Importação de extratos OFX/CSV (além da opção de vincular a conta Google para quem iniciou offline).
 
 ---
 
@@ -228,14 +221,16 @@ O APK gerado ficará em `app/build/outputs/apk/release/app-release.apk`.
 ## Arquitetura e Tecnologias
 
 - **Linguagem & UI**: Kotlin `2.4.21` + Jetpack Compose + Material Design 3 (edge-to-edge, Dark Mode, menu lateral expansivo e layout adaptativo).
-- **Arquitetura**: MVVM com `ViewModel`, `StateFlow` (cálculo de estado em `Dispatchers.Default`) e Navigation Compose tipada (`@Serializable`).
-- **Persistência Local**: Room Database `2.7.0` (SQLite, **schema v4** com migrações `MIGRATION_1_2`, `MIGRATION_2_3` e `MIGRATION_3_4`) + KSP e `AppPreferences` (`SharedPreferences`).
+- **Arquitetura**: MVVM com `ViewModel`, `StateFlow` (cálculo de estado e projeção sob demanda em `Dispatchers.Default`) e Navigation Compose tipada (`@Serializable`).
+- **Persistência Local**: Room Database `2.7.0` (SQLite, **schema v5** com migrações `MIGRATION_1_2` a `MIGRATION_4_5`) + KSP e `AppPreferences` (`SharedPreferences`).
+- **Motor de Séries Fixas e Parceladas**: `SeriesProjectionEngine` projeta séries fixas ilimitadamente sob demanda sem inflar o banco/Firestore, com edição e exclusão em 3 escopos (`ONLY_THIS`, `THIS_AND_FOLLOWING`, `ALL`).
+- **Camada Preparada para IA (`com.example.ai`)**: contrato agnóstico (`FinancialAiProvider`) + `FinancialContextBuilder` (JSON estruturado com privacidade `AGGREGATED_ONLY` ou `DETAILED_TRANSACTIONS`) pronto para plugar Firebase AI Logic (Gemini) ou BYOK (Gemini/OpenAI).
 - **Nuvem & Autenticação**: Firebase BOM `34.1.0` (Authentication + Cloud Firestore) e Jetpack Credential Manager `1.5.0` (Google Sign-In).
-- **Segurança & Background**: AndroidX Biometric `1.1.0` (`BiometricPrompt`) e WorkManager `2.10.0` (lembretes diários).
+- **Segurança & Background**: AndroidX Biometric `1.1.0` (`BiometricPrompt`) e WorkManager `2.10.0` (lembretes diários de despesas pendentes e fixas).
 - **Notificações**: `NotificationListenerService` + parser dedicado para padrões bancários brasileiros e regras aprendidas por estabelecimento.
 - **Relatórios & Portabilidade**: gráficos nativos interativos em Compose Canvas, exportação PDF (`FileProvider`), CSV, JSON e importador OFX/CSV.
 - **Tipografia Local**: *Plus Jakarta Sans*, *Inter* e *JetBrains Mono* (4 pesos cada, 12 `.ttf` empacotados no APK).
-- **Testes**: JUnit `4.13.2` cobrindo divisão de parcelas, saldos por mês / economia mensal, cálculo de vencimento de cartão, cabeçalhos relativos, parser + regras aprendidas e CSV/JSON/OFX.
+- **Testes**: JUnit `4.13.2` (10 testes unitários cobrindo divisão de parcelas, projeção de séries fixas, saldos efetivados × economia mensal, vencimento de cartão, parser + regras aprendidas, CSV/JSON/OFX e contexto de IA).
 
 ### Estrutura do Projeto
 ```text
@@ -246,20 +241,21 @@ O APK gerado ficará em `app/build/outputs/apk/release/app-release.apk`.
 └── app/src/
     ├── main/
     │   ├── java/com/example/
+    │   │   ├── ai/                      # Contrato agnóstico de IA (FinancialAiProvider, ContextSnapshot)
     │   │   ├── data/
     │   │   │   ├── cloud/               # Auth Google, erros e sync Firestore
-    │   │   │   ├── local/               # AppPreferences, DAOs e Room Database (v4)
-    │   │   │   ├── model/               # Entidades, enums (12 marcas de cartão) e domínio
-    │   │   │   └── repository/          # Repositório offline-first unificado
+    │   │   │   ├── local/               # AppPreferences, DAOs e Room Database (v5)
+    │   │   │   ├── model/               # Entidades, enums (12 marcas de cartão, SeriesEditScope) e domínio
+    │   │   │   └── repository/          # Repositório offline-first unificado + CRUD em 3 escopos
     │   │   ├── notifications/           # Listener, parser BR, registro e BillReminderWorker
     │   │   ├── ui/
-    │   │   │   ├── components/          # Drawer de Ajustes, Composição Receitas/Despesas, Fatura, Sync, PDF, Notificações
+    │   │   │   ├── components/          # Drawer de Ajustes, Composição Receitas/Despesas, 3-escopos, Fatura, Sync, PDF
     │   │   │   ├── screens/             # Auth, Início, Extrato, Planejar, Relatórios e Mais
     │   │   │   └── theme/               # Paleta clara/escura, tipografia multi-peso e formas M3
-    │   │   └── util/                    # Formatadores BRL/DD-MM-AAAA, PDF e DataPortabilityManager
+    │   │   └── util/                    # SeriesProjectionEngine, Formatadores BRL, PDF e DataPortabilityManager
     │   └── res/
     │       ├── font/                    # 12 arquivos .ttf (Regular/Medium/SemiBold/Bold)
     │       └── xml/                     # file_paths.xml e shortcuts.xml (App Shortcuts)
     └── test/java/com/example/
-        └── JuliusCoreUnitTest.kt        # Testes unitários JVM das regras centrais
+        └── JuliusCoreUnitTest.kt        # Testes unitários JVM das regras centrais (10 testes)
 ```

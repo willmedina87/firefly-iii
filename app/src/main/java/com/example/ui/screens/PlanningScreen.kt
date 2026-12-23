@@ -97,7 +97,7 @@ fun PlanningScreen(
 ) {
     val colors = LocalJuliusColors.current
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Orçamentos", "Cofrinhos", "Contas a Pagar")
+    val tabs = listOf("Orçamentos", "Cofrinhos")
 
     var editingBudget by remember { mutableStateOf<BudgetEntity?>(null) }
     var showBudgetDialog by remember { mutableStateOf(false) }

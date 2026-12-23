@@ -65,6 +65,8 @@ import com.example.data.model.BudgetEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategoryScope
 import com.example.data.model.LaunchNature
+import com.example.data.model.RecurrenceFrequency
+import com.example.data.model.SeriesEditScope
 import com.example.data.model.SubcategoryEntity
 import com.example.data.model.TagSummary
 import com.example.data.model.TransactionEntity
@@ -79,6 +81,7 @@ import com.example.util.BrazilianFormatters
 fun TransactionEditorSheet(
     initialTransaction: TransactionEntity?,
     initialType: TransactionType,
+    initialFixedFrequency: RecurrenceFrequency = RecurrenceFrequency.MONTHLY,
     accounts: List<AccountEntity>,
     categories: List<CategoryEntity>,
     subcategories: List<SubcategoryEntity>,
@@ -87,13 +90,17 @@ fun TransactionEditorSheet(
     isFromNotification: Boolean = false,
     onCreateCategoryInline: (CategoryEntity, (Long) -> Unit) -> Unit,
     onCreateSubcategoryInline: (SubcategoryEntity, (Long) -> Unit) -> Unit,
-    onSave: (TransactionEntity, Int, Boolean, Boolean) -> Unit,
+    onSave: (TransactionEntity, Int, Boolean, RecurrenceFrequency, Boolean, SeriesEditScope) -> Unit,
     onDuplicate: ((TransactionEntity) -> Unit)? = null,
-    onDelete: ((TransactionEntity) -> Unit)?,
+    onDelete: ((TransactionEntity, SeriesEditScope) -> Unit)?,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEditing = initialTransaction != null && initialTransaction.id != 0L
+    val isSeriesItem = isEditing && (
+        (initialTransaction.launchNature == LaunchNature.FIXED && initialTransaction.recurrenceId != null) ||
+            (initialTransaction.launchNature == LaunchNature.INSTALLMENT && (initialTransaction.installmentTotal ?: 1) > 1)
+        )
     val colors = LocalJuliusColors.current
 
     var type by remember { mutableStateOf(initialTransaction?.type ?: initialType) }
@@ -130,11 +137,13 @@ fun TransactionEditorSheet(
         )
     }
     var launchNature by remember { mutableStateOf(initialTransaction?.launchNature ?: LaunchNature.VARIABLE) }
+    var fixedFrequency by remember { mutableStateOf(initialFixedFrequency) }
     var installmentsText by remember {
         mutableStateOf((initialTransaction?.installmentTotal ?: 2).toString())
     }
     var amountIsTotal by remember { mutableStateOf(true) }
     var saveAsMerchantRule by remember { mutableStateOf(isFromNotification) }
+    var pendingSeriesSaveTx by remember { mutableStateOf<TransactionEntity?>(null) }
 
     var selectedTags by remember {
         mutableStateOf(
@@ -437,6 +446,19 @@ fun TransactionEditorSheet(
                             }
                         }
                     }
+                    if (launchNature == LaunchNature.FIXED) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                        ) {
+                            Text(
+                                text = "Projetada automaticamente nos próximos meses (${fixedFrequency.labelPt.lowercase()}) como estimativa pendente.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
                     if (!isEditing && launchNature == LaunchNature.INSTALLMENT) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -547,7 +569,11 @@ fun TransactionEditorSheet(
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Vencimento, efetivação, orçamento, tags e observações",
+                            text = if (launchNature == LaunchNature.FIXED) {
+                                "Periodicidade, vencimento, efetivação, orçamento e tags"
+                            } else {
+                                "Vencimento, efetivação, orçamento, tags e observações"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -561,6 +587,31 @@ fun TransactionEditorSheet(
 
             AnimatedVisibility(visible = showMoreOptions) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (launchNature == LaunchNature.FIXED && type != TransactionType.TRANSFER) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Periodicidade da série fixa", style = MaterialTheme.typography.labelLarge)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf(
+                                    RecurrenceFrequency.MONTHLY,
+                                    RecurrenceFrequency.WEEKLY,
+                                    RecurrenceFrequency.BIMONTHLY,
+                                    RecurrenceFrequency.QUARTERLY,
+                                    RecurrenceFrequency.YEARLY
+                                ).forEach { freq ->
+                                    FilterChip(
+                                        selected = fixedFrequency == freq,
+                                        onClick = { fixedFrequency = freq },
+                                        label = { Text(freq.labelPt) },
+                                        modifier = Modifier.testTag("fixed_freq_${freq.name.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     BrDateField(
                         value = dueDateText,
                         onValueChange = { dueDateText = it; errorMessage = null },
@@ -715,34 +766,41 @@ fun TransactionEditorSheet(
                                 errorMessage = "Informe entre 2 e 60 parcelas."
                             else -> {
                                 val combinedTags = selectedTags + BrazilianFormatters.parseTagsCsv(extraTagsText)
-                                onSave(
-                                    TransactionEntity(
-                                        id = initialTransaction?.id ?: 0L,
-                                        description = trimmedDesc,
-                                        amountCents = cents,
-                                        type = type,
-                                        epochDay = epochDay,
-                                        dueEpochDay = dueEpochDay,
-                                        isSettled = isSettled,
-                                        settledEpochDay = settledEpochDay,
-                                        launchNature = launchNature,
-                                        installmentIndex = initialTransaction?.installmentIndex,
-                                        installmentTotal = initialTransaction?.installmentTotal,
-                                        sourceAccountId = sourceAccountId,
-                                        destinationAccountId = if (type == TransactionType.TRANSFER) destinationAccountId else null,
-                                        categoryId = if (type == TransactionType.TRANSFER) null else selectedCategoryId,
-                                        subcategoryId = if (type == TransactionType.TRANSFER) null else selectedSubcategoryId,
-                                        budgetId = if (type == TransactionType.EXPENSE) selectedBudgetId else null,
-                                        billId = initialTransaction?.billId,
-                                        recurrenceId = initialTransaction?.recurrenceId,
-                                        tagsCsv = BrazilianFormatters.encodeTagsCsv(combinedTags),
-                                        notes = notes.trim(),
-                                        createdAtMillis = initialTransaction?.createdAtMillis ?: System.currentTimeMillis()
-                                    ),
-                                    instCount,
-                                    amountIsTotal,
-                                    saveAsMerchantRule
+                                val builtTx = TransactionEntity(
+                                    id = initialTransaction?.id ?: 0L,
+                                    description = trimmedDesc,
+                                    amountCents = cents,
+                                    type = type,
+                                    epochDay = epochDay,
+                                    dueEpochDay = dueEpochDay,
+                                    isSettled = isSettled,
+                                    settledEpochDay = settledEpochDay,
+                                    launchNature = launchNature,
+                                    installmentIndex = initialTransaction?.installmentIndex,
+                                    installmentTotal = initialTransaction?.installmentTotal,
+                                    sourceAccountId = sourceAccountId,
+                                    destinationAccountId = if (type == TransactionType.TRANSFER) destinationAccountId else null,
+                                    categoryId = if (type == TransactionType.TRANSFER) null else selectedCategoryId,
+                                    subcategoryId = if (type == TransactionType.TRANSFER) null else selectedSubcategoryId,
+                                    budgetId = if (type == TransactionType.EXPENSE) selectedBudgetId else null,
+                                    billId = initialTransaction?.billId,
+                                    recurrenceId = initialTransaction?.recurrenceId,
+                                    tagsCsv = BrazilianFormatters.encodeTagsCsv(combinedTags),
+                                    notes = notes.trim(),
+                                    createdAtMillis = initialTransaction?.createdAtMillis ?: System.currentTimeMillis()
                                 )
+                                if (isSeriesItem && launchNature == initialTransaction.launchNature) {
+                                    pendingSeriesSaveTx = builtTx
+                                } else {
+                                    onSave(
+                                        builtTx,
+                                        instCount,
+                                        amountIsTotal,
+                                        fixedFrequency,
+                                        saveAsMerchantRule,
+                                        SeriesEditScope.ONLY_THIS
+                                    )
+                                }
                             }
                         }
                     },
@@ -789,16 +847,51 @@ fun TransactionEditorSheet(
         )
     }
 
-    if (showDeleteConfirm && initialTransaction != null && onDelete != null) {
-        ConfirmDeleteDialog(
-            title = "Excluir transação?",
-            message = "Deseja remover '${initialTransaction.description}' (${BrazilianFormatters.formatBrl(initialTransaction.amountCents)})? O saldo das contas será recalculado automaticamente.",
-            onConfirm = {
-                showDeleteConfirm = false
-                onDelete(initialTransaction)
+    pendingSeriesSaveTx?.let { draftTx ->
+        val kindLabel = if (draftTx.launchNature == LaunchNature.FIXED) "fixo" else "parcelado"
+        SeriesScopeSelectionDialog(
+            title = "Aplicar alteração em qual escopo?",
+            description = "Este é um lançamento $kindLabel. Escolha onde aplicar '${draftTx.description}' (${BrazilianFormatters.formatBrl(draftTx.amountCents)}):",
+            isDestructive = false,
+            onSelectScope = { scope ->
+                pendingSeriesSaveTx = null
+                onSave(
+                    draftTx,
+                    1,
+                    amountIsTotal,
+                    fixedFrequency,
+                    saveAsMerchantRule,
+                    scope
+                )
             },
-            onDismiss = { showDeleteConfirm = false }
+            onDismiss = { pendingSeriesSaveTx = null }
         )
+    }
+
+    if (showDeleteConfirm && initialTransaction != null && onDelete != null) {
+        if (isSeriesItem) {
+            val kindLabel = if (initialTransaction.launchNature == LaunchNature.FIXED) "fixo" else "parcelado"
+            SeriesScopeSelectionDialog(
+                title = "Excluir lançamento $kindLabel",
+                description = "Escolha o escopo da exclusão para '${initialTransaction.description}' (${BrazilianFormatters.formatBrl(initialTransaction.amountCents)}):",
+                isDestructive = true,
+                onSelectScope = { scope ->
+                    showDeleteConfirm = false
+                    onDelete(initialTransaction, scope)
+                },
+                onDismiss = { showDeleteConfirm = false }
+            )
+        } else {
+            ConfirmDeleteDialog(
+                title = "Excluir transação?",
+                message = "Deseja remover '${initialTransaction.description}' (${BrazilianFormatters.formatBrl(initialTransaction.amountCents)})? O saldo das contas será recalculado automaticamente.",
+                onConfirm = {
+                    showDeleteConfirm = false
+                    onDelete(initialTransaction, SeriesEditScope.ONLY_THIS)
+                },
+                onDismiss = { showDeleteConfirm = false }
+            )
+        }
     }
 }
 

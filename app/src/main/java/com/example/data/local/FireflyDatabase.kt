@@ -35,7 +35,7 @@ import com.example.data.model.TransactionEntity
         CapturedNotificationEntity::class,
         MerchantRuleEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(FireflyConverters::class)
@@ -129,6 +129,14 @@ abstract class FireflyDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE recurrences ADD COLUMN subcategoryId INTEGER")
+                db.execSQL("ALTER TABLE recurrences ADD COLUMN endEpochDay INTEGER")
+                db.execSQL("ALTER TABLE recurrences ADD COLUMN skippedDaysCsv TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): FireflyDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -136,7 +144,7 @@ abstract class FireflyDatabase : RoomDatabase() {
                     FireflyDatabase::class.java,
                     "firefly_brasil.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }

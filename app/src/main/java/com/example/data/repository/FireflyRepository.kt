@@ -20,6 +20,8 @@ import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.PiggyBankEntity
 import com.example.data.model.PiggyBankEventEntity
 import com.example.data.model.RecurrenceEntity
+import com.example.data.model.RecurrenceFrequency
+import com.example.data.model.SeriesEditScope
 import com.example.data.model.SubcategoryEntity
 import com.example.data.model.TagEntity
 import com.example.data.model.TransactionEntity
@@ -30,8 +32,10 @@ import com.example.notifications.NotificationSourceRegistry
 import com.example.util.BrazilianFormatters
 import com.example.util.DataPortabilityManager
 import com.example.util.ImportedStatementRow
+import com.example.util.SeriesProjectionEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import java.time.LocalDate
 import java.time.YearMonth
 
 class FireflyRepository(
@@ -338,6 +342,67 @@ class FireflyRepository(
         return createdCount
     }
 
+    /**
+     * Migra automaticamente Contas a Pagar antigas (BillEntity) para séries Fixas unificadas
+     * (RecurrenceEntity), preservando nome, valor médio, vencimento, frequência, categoria e conta.
+     */
+    suspend fun migrateLegacyBillsToFixedSeriesIfNeeded(): Int {
+        if (prefs.getBoolean(KEY_BILLS_MIGRATED_TO_FIXED, false)) return 0
+        val activeBills = db.billDao().getAllOnce().filter { it.active }
+        if (activeBills.isEmpty()) {
+            prefs.edit().putBoolean(KEY_BILLS_MIGRATED_TO_FIXED, true).apply()
+            return 0
+        }
+        val accounts = db.accountDao().getAllOnce()
+        val fallbackAccountId = accounts.firstOrNull { it.type == AccountType.CHECKING_PIX }?.id
+            ?: accounts.firstOrNull()?.id
+            ?: return 0
+
+        val existingRecurrences = db.recurrenceDao().getAllOnce()
+        var migratedCount = 0
+        for (bill in activeBills) {
+            val avgAmount = ((bill.minAmountCents + bill.maxAmountCents) / 2L).coerceAtLeast(1L)
+            val alreadyExists = existingRecurrences.any {
+                it.active && it.title.equals(bill.name, ignoreCase = true) && it.type == TransactionType.EXPENSE
+            }
+            if (!alreadyExists) {
+                val series = RecurrenceEntity(
+                    id = cloudSync.generateLocalId(),
+                    title = bill.name,
+                    type = TransactionType.EXPENSE,
+                    amountCents = avgAmount,
+                    sourceAccountId = bill.defaultAccountId ?: fallbackAccountId,
+                    categoryId = bill.categoryId,
+                    tagsCsv = "fixo",
+                    frequency = bill.frequency,
+                    nextRunEpochDay = bill.nextDueEpochDay,
+                    active = true,
+                    notes = bill.notes.ifBlank { "Migrada de Contas a Pagar" }
+                )
+                db.recurrenceDao().insert(series)
+                cloudSync.upsertEntity(
+                    LedgerEntityKind.RECURRENCE,
+                    series.id,
+                    series.title,
+                    CloudEntityMapper.recurrencePayload(series),
+                    isNew = true
+                )
+                migratedCount++
+            }
+            val deactivatedBill = bill.copy(active = false)
+            db.billDao().update(deactivatedBill)
+            cloudSync.upsertEntity(
+                LedgerEntityKind.BILL,
+                deactivatedBill.id,
+                deactivatedBill.name,
+                CloudEntityMapper.billPayload(deactivatedBill),
+                isNew = false
+            )
+        }
+        prefs.edit().putBoolean(KEY_BILLS_MIGRATED_TO_FIXED, true).apply()
+        return migratedCount
+    }
+
     suspend fun saveAccount(account: AccountEntity) {
         val isNew = account.id == 0L
         val entity = if (isNew) account.copy(id = cloudSync.generateLocalId()) else account
@@ -418,48 +483,502 @@ class FireflyRepository(
     suspend fun saveTransaction(
         transaction: TransactionEntity,
         installmentCount: Int = 1,
-        amountIsTotal: Boolean = false
+        amountIsTotal: Boolean = false,
+        fixedFrequency: RecurrenceFrequency = RecurrenceFrequency.MONTHLY,
+        editScope: SeriesEditScope = SeriesEditScope.ONLY_THIS
     ) {
         val parsedTags = BrazilianFormatters.parseTagsCsv(transaction.tagsCsv)
         val encodedTags = BrazilianFormatters.encodeTagsCsv(parsedTags)
         val cleanTransaction = transaction.copy(tagsCsv = encodedTags)
 
-        if (cleanTransaction.id == 0L && cleanTransaction.launchNature == LaunchNature.INSTALLMENT && installmentCount > 1) {
-            val amounts = if (amountIsTotal) {
-                BrazilianFormatters.splitInstallments(cleanTransaction.amountCents, installmentCount)
-            } else {
-                List(installmentCount) { cleanTransaction.amountCents }
+        val accountsById = db.accountDao().getAllOnce().associateBy { it.id }
+        val sourceIsCard = accountsById[cleanTransaction.sourceAccountId]?.type == AccountType.CREDIT_CARD
+
+        if (cleanTransaction.id == 0L) {
+            when {
+                cleanTransaction.launchNature == LaunchNature.INSTALLMENT && installmentCount > 1 -> {
+                    val amounts = if (amountIsTotal) {
+                        BrazilianFormatters.splitInstallments(cleanTransaction.amountCents, installmentCount)
+                    } else {
+                        List(installmentCount) { cleanTransaction.amountCents }
+                    }
+                    val groupId = cloudSync.generateLocalId()
+                    val baseDesc = SeriesProjectionEngine.stripInstallmentSuffix(cleanTransaction.description)
+                    val batch = (1..installmentCount).map { idx ->
+                        val dueForInstallment = BrazilianFormatters.addMonthsEpochDay(cleanTransaction.dueEpochDay, idx - 1)
+                        val epochForInstallment = if (sourceIsCard) {
+                            cleanTransaction.epochDay
+                        } else {
+                            BrazilianFormatters.addMonthsEpochDay(cleanTransaction.epochDay, idx - 1)
+                        }
+                        val settledThis = idx == 1 && cleanTransaction.isSettled
+                        cleanTransaction.copy(
+                            id = cloudSync.generateLocalId(),
+                            description = "$baseDesc $idx/$installmentCount",
+                            amountCents = amounts[idx - 1].coerceAtLeast(1L),
+                            epochDay = epochForInstallment,
+                            dueEpochDay = dueForInstallment,
+                            isSettled = settledThis,
+                            settledEpochDay = if (settledThis) (cleanTransaction.settledEpochDay ?: epochForInstallment) else null,
+                            recurrenceId = groupId,
+                            installmentIndex = idx,
+                            installmentTotal = installmentCount,
+                            createdAtMillis = System.currentTimeMillis() + idx
+                        )
+                    }
+                    db.transactionDao().insertAll(batch)
+                    batch.forEach { cloudSync.upsertTransaction(it, isNew = true) }
+                }
+                cleanTransaction.launchNature == LaunchNature.FIXED -> {
+                    val seriesId = cloudSync.generateLocalId()
+                    val series = RecurrenceEntity(
+                        id = seriesId,
+                        title = cleanTransaction.description,
+                        type = cleanTransaction.type,
+                        amountCents = cleanTransaction.amountCents,
+                        sourceAccountId = cleanTransaction.sourceAccountId,
+                        destinationAccountId = cleanTransaction.destinationAccountId,
+                        categoryId = cleanTransaction.categoryId,
+                        subcategoryId = cleanTransaction.subcategoryId,
+                        budgetId = cleanTransaction.budgetId,
+                        tagsCsv = cleanTransaction.tagsCsv,
+                        frequency = fixedFrequency,
+                        nextRunEpochDay = cleanTransaction.epochDay,
+                        active = true,
+                        notes = cleanTransaction.notes
+                    )
+                    db.recurrenceDao().insert(series)
+                    cloudSync.upsertEntity(
+                        LedgerEntityKind.RECURRENCE,
+                        series.id,
+                        series.title,
+                        CloudEntityMapper.recurrencePayload(series),
+                        isNew = true
+                    )
+
+                    val firstOccurrence = cleanTransaction.copy(
+                        id = cloudSync.generateLocalId(),
+                        recurrenceId = seriesId
+                    )
+                    db.transactionDao().insert(firstOccurrence)
+                    cloudSync.upsertTransaction(firstOccurrence, isNew = true)
+                }
+                else -> {
+                    val withId = cleanTransaction.copy(id = cloudSync.generateLocalId())
+                    db.transactionDao().insert(withId)
+                    cloudSync.upsertTransaction(withId, isNew = true)
+                }
             }
-            val batch = (1..installmentCount).map { idx ->
-                val dueForInstallment = BrazilianFormatters.addMonthsEpochDay(cleanTransaction.dueEpochDay, idx - 1)
-                val settledThis = idx == 1 && cleanTransaction.isSettled
-                cleanTransaction.copy(
-                    id = cloudSync.generateLocalId(),
-                    description = "${cleanTransaction.description} $idx/$installmentCount",
-                    amountCents = amounts[idx - 1].coerceAtLeast(1L),
-                    dueEpochDay = dueForInstallment,
-                    isSettled = settledThis,
-                    settledEpochDay = if (settledThis) (cleanTransaction.settledEpochDay ?: cleanTransaction.epochDay) else null,
-                    installmentIndex = idx,
-                    installmentTotal = installmentCount,
-                    createdAtMillis = System.currentTimeMillis() + idx
-                )
-            }
-            db.transactionDao().insertAll(batch)
-            batch.forEach { cloudSync.upsertTransaction(it, isNew = true) }
-        } else if (cleanTransaction.id == 0L) {
-            val withId = cleanTransaction.copy(id = cloudSync.generateLocalId())
-            db.transactionDao().insert(withId)
-            cloudSync.upsertTransaction(withId, isNew = true)
         } else {
-            db.transactionDao().update(cleanTransaction)
-            cloudSync.upsertTransaction(cleanTransaction, isNew = false)
+            when {
+                cleanTransaction.launchNature == LaunchNature.FIXED && cleanTransaction.recurrenceId != null -> {
+                    updateFixedSeriesTransaction(cleanTransaction, fixedFrequency, editScope, accountsById)
+                }
+                cleanTransaction.launchNature == LaunchNature.FIXED && cleanTransaction.recurrenceId == null -> {
+                    // Variável ou fixa legada promovida para série Fixa ativa daqui em diante
+                    val seriesId = cloudSync.generateLocalId()
+                    val series = RecurrenceEntity(
+                        id = seriesId,
+                        title = cleanTransaction.description,
+                        type = cleanTransaction.type,
+                        amountCents = cleanTransaction.amountCents,
+                        sourceAccountId = cleanTransaction.sourceAccountId,
+                        destinationAccountId = cleanTransaction.destinationAccountId,
+                        categoryId = cleanTransaction.categoryId,
+                        subcategoryId = cleanTransaction.subcategoryId,
+                        budgetId = cleanTransaction.budgetId,
+                        tagsCsv = cleanTransaction.tagsCsv,
+                        frequency = fixedFrequency,
+                        nextRunEpochDay = cleanTransaction.epochDay,
+                        active = true,
+                        notes = cleanTransaction.notes
+                    )
+                    db.recurrenceDao().insert(series)
+                    cloudSync.upsertEntity(
+                        LedgerEntityKind.RECURRENCE,
+                        series.id,
+                        series.title,
+                        CloudEntityMapper.recurrencePayload(series),
+                        isNew = true
+                    )
+                    val linked = cleanTransaction.copy(
+                        id = if (cleanTransaction.isVirtualProjection) cloudSync.generateLocalId() else cleanTransaction.id,
+                        recurrenceId = seriesId
+                    )
+                    if (cleanTransaction.isVirtualProjection) {
+                        db.transactionDao().insert(linked)
+                        cloudSync.upsertTransaction(linked, isNew = true)
+                    } else {
+                        db.transactionDao().update(linked)
+                        cloudSync.upsertTransaction(linked, isNew = false)
+                    }
+                }
+                cleanTransaction.launchNature == LaunchNature.INSTALLMENT -> {
+                    updateInstallmentSeriesTransaction(cleanTransaction, editScope, accountsById)
+                }
+                else -> {
+                    if (cleanTransaction.isVirtualProjection) {
+                        val oldSeriesId = cleanTransaction.recurrenceId
+                        if (oldSeriesId != null) {
+                            skipOccurrenceOnSeries(oldSeriesId, cleanTransaction, accountsById)
+                        }
+                        val detached = cleanTransaction.copy(
+                            id = cloudSync.generateLocalId(),
+                            recurrenceId = null
+                        )
+                        db.transactionDao().insert(detached)
+                        cloudSync.upsertTransaction(detached, isNew = true)
+                    } else {
+                        db.transactionDao().update(cleanTransaction)
+                        cloudSync.upsertTransaction(cleanTransaction, isNew = false)
+                    }
+                }
+            }
         }
         ensureTagsExist(parsedTags)
     }
 
+    private suspend fun skipOccurrenceOnSeries(
+        seriesId: Long,
+        occurrence: TransactionEntity,
+        accountsById: Map<Long, AccountEntity>
+    ) {
+        val series = db.recurrenceDao().getAllOnce().firstOrNull { it.id == seriesId } ?: return
+        val isCard = accountsById[series.sourceAccountId]?.type == AccountType.CREDIT_CARD
+        val effDate = if (isCard) occurrence.dueEpochDay else occurrence.epochDay
+        val key = SeriesProjectionEngine.occurrenceKey(series.frequency, effDate)
+        val updatedSeries = series.copy(
+            skippedDaysCsv = SeriesProjectionEngine.addSkippedKey(series.skippedDaysCsv, key)
+        )
+        db.recurrenceDao().update(updatedSeries)
+        cloudSync.upsertEntity(
+            LedgerEntityKind.RECURRENCE,
+            updatedSeries.id,
+            updatedSeries.title,
+            CloudEntityMapper.recurrencePayload(updatedSeries),
+            isNew = false
+        )
+    }
+
+    private suspend fun updateFixedSeriesTransaction(
+        edited: TransactionEntity,
+        fixedFrequency: RecurrenceFrequency,
+        scope: SeriesEditScope,
+        accountsById: Map<Long, AccountEntity>
+    ) {
+        val seriesId = edited.recurrenceId ?: return
+        val series = db.recurrenceDao().getAllOnce().firstOrNull { it.id == seriesId }
+        val isVirtual = edited.isVirtualProjection
+        val editedIsCard = accountsById[edited.sourceAccountId]?.type == AccountType.CREDIT_CARD
+        val editedEffDate = if (editedIsCard) edited.dueEpochDay else edited.epochDay
+        val desiredDayOfMonth = LocalDate.ofEpochDay(edited.epochDay).dayOfMonth
+
+        when (scope) {
+            SeriesEditScope.ONLY_THIS -> {
+                if (isVirtual) {
+                    val materialized = edited.copy(id = cloudSync.generateLocalId())
+                    db.transactionDao().insert(materialized)
+                    cloudSync.upsertTransaction(materialized, isNew = true)
+                } else {
+                    db.transactionDao().update(edited)
+                    cloudSync.upsertTransaction(edited, isNew = false)
+                }
+            }
+            SeriesEditScope.THIS_AND_FOLLOWING -> {
+                val allSeriesTxs = db.transactionDao().getAllOnce()
+                    .filter { it.recurrenceId == seriesId && it.launchNature == LaunchNature.FIXED }
+
+                if (series != null) {
+                    val seriesStartYm = YearMonth.from(LocalDate.ofEpochDay(series.nextRunEpochDay))
+                    val editedYm = YearMonth.from(LocalDate.ofEpochDay(edited.epochDay))
+                    val isAtOrBeforeStart = !editedYm.isAfter(seriesStartYm) && edited.epochDay <= series.nextRunEpochDay
+
+                    val targetSeriesId: Long
+                    if (isAtOrBeforeStart) {
+                        // Editando desde o primeiro mês da série: atualiza a própria série
+                        val updatedSeries = series.copy(
+                            title = edited.description,
+                            type = edited.type,
+                            amountCents = edited.amountCents,
+                            sourceAccountId = edited.sourceAccountId,
+                            destinationAccountId = edited.destinationAccountId,
+                            categoryId = edited.categoryId,
+                            subcategoryId = edited.subcategoryId,
+                            budgetId = edited.budgetId,
+                            tagsCsv = edited.tagsCsv,
+                            frequency = fixedFrequency,
+                            nextRunEpochDay = edited.epochDay,
+                            notes = edited.notes
+                        )
+                        db.recurrenceDao().update(updatedSeries)
+                        cloudSync.upsertEntity(
+                            LedgerEntityKind.RECURRENCE,
+                            updatedSeries.id,
+                            updatedSeries.title,
+                            CloudEntityMapper.recurrencePayload(updatedSeries),
+                            isNew = false
+                        )
+                        targetSeriesId = series.id
+                    } else {
+                        // Divide a série para preservar meses anteriores (inclusive virtuais não visitados) com o valor antigo
+                        val endedOldSeries = series.copy(endEpochDay = editedEffDate - 1L)
+                        db.recurrenceDao().update(endedOldSeries)
+                        cloudSync.upsertEntity(
+                            LedgerEntityKind.RECURRENCE,
+                            endedOldSeries.id,
+                            endedOldSeries.title,
+                            CloudEntityMapper.recurrencePayload(endedOldSeries),
+                            isNew = false
+                        )
+
+                        val newSeriesId = cloudSync.generateLocalId()
+                        val inheritedSkips = SeriesProjectionEngine.filterSkippedKeysFrom(
+                            series.skippedDaysCsv,
+                            fixedFrequency,
+                            editedEffDate
+                        )
+                        val newSeries = RecurrenceEntity(
+                            id = newSeriesId,
+                            title = edited.description,
+                            type = edited.type,
+                            amountCents = edited.amountCents,
+                            sourceAccountId = edited.sourceAccountId,
+                            destinationAccountId = edited.destinationAccountId,
+                            categoryId = edited.categoryId,
+                            subcategoryId = edited.subcategoryId,
+                            budgetId = edited.budgetId,
+                            tagsCsv = edited.tagsCsv,
+                            frequency = fixedFrequency,
+                            nextRunEpochDay = edited.epochDay,
+                            endEpochDay = series.endEpochDay,
+                            skippedDaysCsv = inheritedSkips,
+                            active = true,
+                            notes = edited.notes
+                        )
+                        db.recurrenceDao().insert(newSeries)
+                        cloudSync.upsertEntity(
+                            LedgerEntityKind.RECURRENCE,
+                            newSeries.id,
+                            newSeries.title,
+                            CloudEntityMapper.recurrencePayload(newSeries),
+                            isNew = true
+                        )
+                        targetSeriesId = newSeriesId
+                    }
+
+                    // Atualiza ou materializa esta ocorrência
+                    val savedCurrent = edited.copy(
+                        id = if (isVirtual) cloudSync.generateLocalId() else edited.id,
+                        recurrenceId = targetSeriesId
+                    )
+                    if (isVirtual) {
+                        db.transactionDao().insert(savedCurrent)
+                        cloudSync.upsertTransaction(savedCurrent, isNew = true)
+                    } else {
+                        db.transactionDao().update(savedCurrent)
+                        cloudSync.upsertTransaction(savedCurrent, isNew = false)
+                    }
+
+                    // Atualiza todas as ocorrências futuras já materializadas
+                    val futureSiblings = allSeriesTxs.filter { tx ->
+                        if (tx.id == savedCurrent.id) return@filter false
+                        val txIsCard = accountsById[tx.sourceAccountId]?.type == AccountType.CREDIT_CARD
+                        val txEff = if (txIsCard) tx.dueEpochDay else tx.epochDay
+                        txEff > editedEffDate
+                    }
+                    for (sib in futureSiblings) {
+                        val updatedSibling = applyEditedFieldsKeepingMonthAndStatus(
+                            sibling = sib,
+                            edited = edited,
+                            desiredDayOfMonth = desiredDayOfMonth,
+                            newRecurrenceId = targetSeriesId,
+                            accountsById = accountsById
+                        )
+                        db.transactionDao().update(updatedSibling)
+                        cloudSync.upsertTransaction(updatedSibling, isNew = false)
+                    }
+                } else {
+                    if (isVirtual) {
+                        val mat = edited.copy(id = cloudSync.generateLocalId())
+                        db.transactionDao().insert(mat)
+                        cloudSync.upsertTransaction(mat, isNew = true)
+                    } else {
+                        db.transactionDao().update(edited)
+                        cloudSync.upsertTransaction(edited, isNew = false)
+                    }
+                }
+            }
+            SeriesEditScope.ALL -> {
+                if (series != null) {
+                    val shiftedStart = SeriesProjectionEngine.replaceDayOfMonthKeepingMonth(
+                        series.nextRunEpochDay,
+                        desiredDayOfMonth
+                    )
+                    val updatedSeries = series.copy(
+                        title = edited.description,
+                        type = edited.type,
+                        amountCents = edited.amountCents,
+                        sourceAccountId = edited.sourceAccountId,
+                        destinationAccountId = edited.destinationAccountId,
+                        categoryId = edited.categoryId,
+                        subcategoryId = edited.subcategoryId,
+                        budgetId = edited.budgetId,
+                        tagsCsv = edited.tagsCsv,
+                        frequency = fixedFrequency,
+                        nextRunEpochDay = shiftedStart,
+                        notes = edited.notes
+                    )
+                    db.recurrenceDao().update(updatedSeries)
+                    cloudSync.upsertEntity(
+                        LedgerEntityKind.RECURRENCE,
+                        updatedSeries.id,
+                        updatedSeries.title,
+                        CloudEntityMapper.recurrencePayload(updatedSeries),
+                        isNew = false
+                    )
+                }
+
+                val allSeriesTxs = db.transactionDao().getAllOnce()
+                    .filter { it.recurrenceId == seriesId && it.launchNature == LaunchNature.FIXED }
+
+                for (sib in allSeriesTxs) {
+                    val updatedSib = if (sib.id == edited.id) {
+                        edited
+                    } else {
+                        applyEditedFieldsKeepingMonthAndStatus(
+                            sibling = sib,
+                            edited = edited,
+                            desiredDayOfMonth = desiredDayOfMonth,
+                            newRecurrenceId = seriesId,
+                            accountsById = accountsById
+                        )
+                    }
+                    db.transactionDao().update(updatedSib)
+                    cloudSync.upsertTransaction(updatedSib, isNew = false)
+                }
+
+                if (isVirtual && edited.isSettled) {
+                    val mat = edited.copy(id = cloudSync.generateLocalId())
+                    db.transactionDao().insert(mat)
+                    cloudSync.upsertTransaction(mat, isNew = true)
+                }
+            }
+        }
+    }
+
+    private suspend fun updateInstallmentSeriesTransaction(
+        edited: TransactionEntity,
+        scope: SeriesEditScope,
+        accountsById: Map<Long, AccountEntity>
+    ) {
+        if (scope == SeriesEditScope.ONLY_THIS) {
+            db.transactionDao().update(edited)
+            cloudSync.upsertTransaction(edited, isNew = false)
+            return
+        }
+
+        val allTxs = db.transactionDao().getAllOnce()
+        val original = allTxs.firstOrNull { it.id == edited.id } ?: edited
+        val siblings = findInstallmentSiblings(original, allTxs)
+        val currentIdx = original.installmentIndex ?: 1
+        val newBaseDesc = SeriesProjectionEngine.stripInstallmentSuffix(edited.description)
+        val desiredDayOfMonth = LocalDate.ofEpochDay(edited.dueEpochDay).dayOfMonth
+
+        val targets = when (scope) {
+            SeriesEditScope.ONLY_THIS -> listOf(original)
+            SeriesEditScope.THIS_AND_FOLLOWING -> siblings.filter { (it.installmentIndex ?: 0) >= currentIdx }
+            SeriesEditScope.ALL -> siblings
+        }
+
+        for (sib in targets) {
+            val total = sib.installmentTotal ?: edited.installmentTotal
+            val idx = sib.installmentIndex
+            val formattedDesc = if (idx != null && total != null && total > 1) {
+                "$newBaseDesc $idx/$total"
+            } else {
+                edited.description
+            }
+            val updated = if (sib.id == edited.id) {
+                edited.copy(description = formattedDesc)
+            } else {
+                val targetIsCard = accountsById[edited.sourceAccountId]?.type == AccountType.CREDIT_CARD
+                val shiftedDue = SeriesProjectionEngine.replaceDayOfMonthKeepingMonth(sib.dueEpochDay, desiredDayOfMonth)
+                val shiftedEpoch = if (targetIsCard) {
+                    sib.epochDay
+                } else {
+                    SeriesProjectionEngine.replaceDayOfMonthKeepingMonth(sib.epochDay, desiredDayOfMonth)
+                }
+                sib.copy(
+                    description = formattedDesc,
+                    amountCents = edited.amountCents,
+                    type = edited.type,
+                    epochDay = shiftedEpoch,
+                    dueEpochDay = shiftedDue,
+                    sourceAccountId = edited.sourceAccountId,
+                    destinationAccountId = edited.destinationAccountId,
+                    categoryId = edited.categoryId,
+                    subcategoryId = edited.subcategoryId,
+                    budgetId = edited.budgetId,
+                    tagsCsv = edited.tagsCsv,
+                    notes = edited.notes
+                )
+            }
+            db.transactionDao().update(updated)
+            cloudSync.upsertTransaction(updated, isNew = false)
+        }
+    }
+
+    private fun findInstallmentSiblings(
+        target: TransactionEntity,
+        allTxs: List<TransactionEntity>
+    ): List<TransactionEntity> {
+        if (target.recurrenceId != null) {
+            return allTxs.filter {
+                it.launchNature == LaunchNature.INSTALLMENT && it.recurrenceId == target.recurrenceId
+            }
+        }
+        val baseDesc = SeriesProjectionEngine.stripInstallmentSuffix(target.description)
+        return allTxs.filter {
+            it.launchNature == LaunchNature.INSTALLMENT &&
+                it.installmentTotal == target.installmentTotal &&
+                it.sourceAccountId == target.sourceAccountId &&
+                SeriesProjectionEngine.stripInstallmentSuffix(it.description).equals(baseDesc, ignoreCase = true)
+        }
+    }
+
+    private fun applyEditedFieldsKeepingMonthAndStatus(
+        sibling: TransactionEntity,
+        edited: TransactionEntity,
+        desiredDayOfMonth: Int,
+        newRecurrenceId: Long,
+        accountsById: Map<Long, AccountEntity>
+    ): TransactionEntity {
+        val shiftedEpoch = SeriesProjectionEngine.replaceDayOfMonthKeepingMonth(sibling.epochDay, desiredDayOfMonth)
+        val targetAcc = accountsById[edited.sourceAccountId]
+        val shiftedDue = if (targetAcc?.type == AccountType.CREDIT_CARD && targetAcc.dueDay != null) {
+            BrazilianFormatters.calculateCardDueEpochDay(shiftedEpoch, targetAcc.closingDay, targetAcc.dueDay)
+        } else {
+            shiftedEpoch
+        }
+        return sibling.copy(
+            description = edited.description,
+            amountCents = edited.amountCents,
+            type = edited.type,
+            epochDay = shiftedEpoch,
+            dueEpochDay = shiftedDue,
+            sourceAccountId = edited.sourceAccountId,
+            destinationAccountId = edited.destinationAccountId,
+            categoryId = edited.categoryId,
+            subcategoryId = edited.subcategoryId,
+            budgetId = edited.budgetId,
+            recurrenceId = newRecurrenceId,
+            tagsCsv = edited.tagsCsv,
+            notes = edited.notes
+        )
+    }
+
     suspend fun restoreTransaction(transaction: TransactionEntity) {
-        val entity = if (transaction.id == 0L) transaction.copy(id = cloudSync.generateLocalId()) else transaction
+        val entity = if (transaction.id <= 0L) transaction.copy(id = cloudSync.generateLocalId()) else transaction
         db.transactionDao().insert(entity)
         cloudSync.upsertTransaction(entity, isNew = true)
     }
@@ -470,7 +989,8 @@ class FireflyRepository(
         invoiceYearMonth: YearMonth,
         paidEpochDay: Long,
         invoiceTransactionIds: List<Long>,
-        paidAmountCents: Long
+        paidAmountCents: Long,
+        virtualInvoiceTransactions: List<TransactionEntity> = emptyList()
     ) {
         val allTxs = db.transactionDao().getAllOnce()
         val idSet = invoiceTransactionIds.toSet()
@@ -479,6 +999,17 @@ class FireflyRepository(
                 val settledTx = tx.copy(isSettled = true, settledEpochDay = paidEpochDay)
                 db.transactionDao().update(settledTx)
                 cloudSync.upsertTransaction(settledTx, isNew = false)
+            }
+        }
+        for (vtx in virtualInvoiceTransactions) {
+            if (vtx.isVirtualProjection && !vtx.isSettled) {
+                val materialized = vtx.copy(
+                    id = cloudSync.generateLocalId(),
+                    isSettled = true,
+                    settledEpochDay = paidEpochDay
+                )
+                db.transactionDao().insert(materialized)
+                cloudSync.upsertTransaction(materialized, isNew = true)
             }
         }
         if (paidAmountCents > 0L && sourceAccountId > 0L && sourceAccountId != cardAccount.id) {
@@ -492,7 +1023,7 @@ class FireflyRepository(
                 dueEpochDay = paidEpochDay,
                 isSettled = true,
                 settledEpochDay = paidEpochDay,
-                launchNature = LaunchNature.FIXED,
+                launchNature = LaunchNature.VARIABLE,
                 sourceAccountId = sourceAccountId,
                 destinationAccountId = cardAccount.id,
                 tagsCsv = "fatura",
@@ -505,6 +1036,17 @@ class FireflyRepository(
     }
 
     suspend fun toggleTransactionSettled(transaction: TransactionEntity) {
+        if (transaction.isVirtualProjection) {
+            val today = BrazilianFormatters.currentEpochDay()
+            val materialized = transaction.copy(
+                id = cloudSync.generateLocalId(),
+                isSettled = true,
+                settledEpochDay = today
+            )
+            db.transactionDao().insert(materialized)
+            cloudSync.upsertTransaction(materialized, isNew = true)
+            return
+        }
         val nextSettled = !transaction.isSettled
         val updated = transaction.copy(
             isSettled = nextSettled,
@@ -515,8 +1057,96 @@ class FireflyRepository(
     }
 
     suspend fun deleteTransaction(transaction: TransactionEntity) {
-        db.transactionDao().delete(transaction)
-        cloudSync.deleteTransaction(transaction.id)
+        deleteTransactionWithScope(transaction, SeriesEditScope.ONLY_THIS)
+    }
+
+    suspend fun deleteTransactionWithScope(
+        transaction: TransactionEntity,
+        scope: SeriesEditScope
+    ) {
+        val accountsById = db.accountDao().getAllOnce().associateBy { it.id }
+
+        if (transaction.launchNature == LaunchNature.FIXED && transaction.recurrenceId != null) {
+            val seriesId = transaction.recurrenceId
+            val series = db.recurrenceDao().getAllOnce().firstOrNull { it.id == seriesId }
+            val isCard = accountsById[transaction.sourceAccountId]?.type == AccountType.CREDIT_CARD
+            val effDate = if (isCard) transaction.dueEpochDay else transaction.epochDay
+
+            when (scope) {
+                SeriesEditScope.ONLY_THIS -> {
+                    if (series != null) {
+                        skipOccurrenceOnSeries(seriesId, transaction, accountsById)
+                    }
+                    if (!transaction.isVirtualProjection) {
+                        db.transactionDao().delete(transaction)
+                        cloudSync.deleteTransaction(transaction.id)
+                    }
+                }
+                SeriesEditScope.THIS_AND_FOLLOWING -> {
+                    if (series != null) {
+                        val endDay = effDate - 1L
+                        val updatedSeries = if (endDay < series.nextRunEpochDay) {
+                            series.copy(active = false, endEpochDay = endDay)
+                        } else {
+                            series.copy(endEpochDay = endDay)
+                        }
+                        db.recurrenceDao().update(updatedSeries)
+                        cloudSync.upsertEntity(
+                            LedgerEntityKind.RECURRENCE,
+                            updatedSeries.id,
+                            updatedSeries.title,
+                            CloudEntityMapper.recurrencePayload(updatedSeries),
+                            isNew = false
+                        )
+                    }
+                    val toDelete = db.transactionDao().getAllOnce().filter { tx ->
+                        if (tx.recurrenceId != seriesId || tx.launchNature != LaunchNature.FIXED) return@filter false
+                        val txIsCard = accountsById[tx.sourceAccountId]?.type == AccountType.CREDIT_CARD
+                        val txEff = if (txIsCard) tx.dueEpochDay else tx.epochDay
+                        txEff >= effDate
+                    }
+                    for (tx in toDelete) {
+                        db.transactionDao().delete(tx)
+                        cloudSync.deleteTransaction(tx.id)
+                    }
+                }
+                SeriesEditScope.ALL -> {
+                    if (series != null) {
+                        db.recurrenceDao().delete(series)
+                        cloudSync.deleteEntity(LedgerEntityKind.RECURRENCE, series.id)
+                    }
+                    val toDelete = db.transactionDao().getAllOnce().filter {
+                        it.recurrenceId == seriesId && it.launchNature == LaunchNature.FIXED
+                    }
+                    for (tx in toDelete) {
+                        db.transactionDao().delete(tx)
+                        cloudSync.deleteTransaction(tx.id)
+                    }
+                }
+            }
+            return
+        }
+
+        if (transaction.launchNature == LaunchNature.INSTALLMENT && scope != SeriesEditScope.ONLY_THIS) {
+            val allTxs = db.transactionDao().getAllOnce()
+            val siblings = findInstallmentSiblings(transaction, allTxs)
+            val currentIdx = transaction.installmentIndex ?: 1
+            val targets = when (scope) {
+                SeriesEditScope.ONLY_THIS -> listOf(transaction)
+                SeriesEditScope.THIS_AND_FOLLOWING -> siblings.filter { (it.installmentIndex ?: 0) >= currentIdx }
+                SeriesEditScope.ALL -> siblings
+            }
+            for (tx in targets) {
+                db.transactionDao().delete(tx)
+                cloudSync.deleteTransaction(tx.id)
+            }
+            return
+        }
+
+        if (!transaction.isVirtualProjection) {
+            db.transactionDao().delete(transaction)
+            cloudSync.deleteTransaction(transaction.id)
+        }
     }
 
     suspend fun savePiggyBank(piggyBank: PiggyBankEntity) {
@@ -963,5 +1593,6 @@ class FireflyRepository(
     companion object {
         private const val KEY_PRESETS_SEEDED = "brazilian_presets_seeded_v1"
         private const val KEY_PDF_TAXONOMY_V2 = "pdf_taxonomy_applied_v2"
+        private const val KEY_BILLS_MIGRATED_TO_FIXED = "legacy_bills_migrated_to_fixed_v1"
     }
 }

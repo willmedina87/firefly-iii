@@ -20,12 +20,15 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.local.AppPreferences
 import com.example.data.local.FireflyDatabase
+import com.example.data.model.AccountType
+import com.example.data.model.TransactionType
 import com.example.util.BrazilianFormatters
+import com.example.util.SeriesProjectionEngine
 import java.util.concurrent.TimeUnit
 
 /**
- * Worker periódico diário que verifica Contas a Pagar vencendo hoje ou amanhã (ou atrasadas)
- * e dispara uma notificação local amigável.
+ * Worker periódico diário que verifica despesas pendentes (Fixas, Parceladas ou Variáveis)
+ * vencendo hoje, amanhã ou atrasadas e dispara uma notificação local amigável.
  */
 class BillReminderWorker(
     appContext: Context,
@@ -46,26 +49,45 @@ class BillReminderWorker(
 
         val db = FireflyDatabase.getInstance(applicationContext)
         val today = BrazilianFormatters.currentEpochDay()
-        val urgentBills = db.billDao().getAllOnce().filter { bill ->
-            bill.active && bill.nextDueEpochDay <= today + 1
-        }
-        if (urgentBills.isEmpty()) return Result.success()
+        val accountsById = db.accountDao().getAllOnce().associateBy { it.id }
+        val realTxs = db.transactionDao().getAllOnce()
+        val series = db.recurrenceDao().getAllOnce()
+        val projected = SeriesProjectionEngine.projectSeriesForRange(
+            seriesList = series,
+            realTransactions = realTxs,
+            accountsById = accountsById,
+            rangeStartEpochDay = today - 30L,
+            rangeEndEpochDay = today + 1L
+        )
+        val urgentExpenses = (realTxs + projected)
+            .filter { tx ->
+                tx.type == TransactionType.EXPENSE && !tx.isSettled && run {
+                    val isCard = accountsById[tx.sourceAccountId]?.type == AccountType.CREDIT_CARD
+                    val eff = if (isCard) tx.dueEpochDay else tx.epochDay
+                    eff in (today - 30L)..(today + 1L)
+                }
+            }
+            .sortedBy { tx ->
+                val isCard = accountsById[tx.sourceAccountId]?.type == AccountType.CREDIT_CARD
+                if (isCard) tx.dueEpochDay else tx.epochDay
+            }
+
+        if (urgentExpenses.isEmpty()) return Result.success()
 
         ensureChannel(applicationContext)
 
-        val title = if (urgentBills.size == 1) {
-            "Conta próxima do vencimento: ${urgentBills.first().name}"
+        val title = if (urgentExpenses.size == 1) {
+            "Vencimento próximo: ${urgentExpenses.first().description}"
         } else {
-            "${urgentBills.size} contas a pagar próximas ou atrasadas"
+            "${urgentExpenses.size} despesas pendentes próximas ou atrasadas"
         }
-        val body = urgentBills.take(3).joinToString(" • ") { b ->
-            val avg = (b.minAmountCents + b.maxAmountCents) / 2L
-            "${b.name} (${BrazilianFormatters.formatBrl(avg)})"
+        val body = urgentExpenses.take(3).joinToString(" • ") { tx ->
+            "${tx.description} (${BrazilianFormatters.formatBrl(tx.amountCents)})"
         }
 
         val openIntent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_SHORTCUT_ACTION, SHORTCUT_PLANNING)
+            putExtra(EXTRA_SHORTCUT_ACTION, SHORTCUT_TRANSACTIONS_PENDING)
         }
         val pendingIntent = PendingIntent.getActivity(
             applicationContext,
@@ -99,6 +121,7 @@ class BillReminderWorker(
         const val SHORTCUT_NEW_INCOME = "shortcut_new_income"
         const val SHORTCUT_NOTIFICATIONS = "shortcut_notifications"
         const val SHORTCUT_PLANNING = "shortcut_planning"
+        const val SHORTCUT_TRANSACTIONS_PENDING = "shortcut_transactions_pending"
 
         private fun ensureChannel(context: Context) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return

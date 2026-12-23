@@ -306,9 +306,9 @@ fun JuliusSettingsDrawerSheet(
             )
             DrawerActionItem(
                 icon = Icons.Filled.EventRepeat,
-                label = "Transações recorrentes",
+                label = "Despesas e receitas fixas",
                 onClick = onOpenRecurrences,
-                testTag = "drawer_nav_recurrences"
+                testTag = "drawer_nav_fixed"
             )
             DrawerActionItem(
                 icon = Icons.Filled.Settings,

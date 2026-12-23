@@ -134,10 +134,10 @@ fun MoreScreen(
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember(initialTab, tabSelectionNonce) { mutableIntStateOf(initialTab) }
+    var selectedTab by remember(initialTab, tabSelectionNonce) { mutableIntStateOf(initialTab.coerceIn(0, 5)) }
     val pendingCount = uiState.pendingNotifications.size
     val notifTabLabel = if (pendingCount > 0) "Notificações ($pendingCount)" else "Notificações"
-    val tabs = listOf("Contas", "Categorias", "Recorr.", "Tags", notifTabLabel, "Sincronizar", "Ajustes")
+    val tabs = listOf("Contas", "Categorias", "Tags", notifTabLabel, "Sincronizar", "Ajustes")
 
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var showAccountDialog by remember { mutableStateOf(false) }
@@ -285,65 +285,8 @@ fun MoreScreen(
                 }
             }
 
-            // RECORRÊNCIAS
-            2 -> {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Transações Recorrentes", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = "Lançamentos automáticos no vencimento",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Button(
-                            onClick = {
-                                editingRecurrence = null
-                                showRecurrenceDialog = true
-                            },
-                            modifier = Modifier.testTag("add_recurrence_button")
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Nova")
-                        }
-                    }
-                }
-                if (uiState.recurrences.isEmpty()) {
-                    item {
-                        EmptyStateCard(
-                            title = "Nenhuma transação recorrente",
-                            description = "Automatize lançamentos como Salário, Aluguel, Condomínio ou Academia em R$ com periodicidade personalizada.",
-                            actionLabel = "Criar recorrência",
-                            onAction = {
-                                editingRecurrence = null
-                                showRecurrenceDialog = true
-                            }
-                        )
-                    }
-                } else {
-                    items(uiState.recurrences, key = { it.recurrence.id }) { display ->
-                        RecurrenceManageCard(
-                            display = display,
-                            onToggleActive = { onToggleRecurrenceActive(display.recurrence) },
-                            onTriggerNow = { onTriggerRecurrenceNow(display.recurrence) },
-                            onEdit = {
-                                editingRecurrence = display.recurrence
-                                showRecurrenceDialog = true
-                            },
-                            onDelete = { deletingRecurrence = display.recurrence }
-                        )
-                    }
-                }
-            }
-
             // TAGS
-            3 -> {
+            2 -> {
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -385,7 +328,7 @@ fun MoreScreen(
             }
 
             // NOTIFICAÇÕES BANCÁRIAS E SMS
-            4 -> {
+            3 -> {
                 item {
                     NotificationCapturePanel(
                         pendingNotifications = uiState.pendingNotifications,
@@ -406,7 +349,7 @@ fun MoreScreen(
             }
 
             // SINCRONIZAÇÃO EM TEMPO REAL (2 APARELHOS)
-            5 -> {
+            4 -> {
                 item {
                     CloudSyncPanel(
                         status = uiState.cloudSyncStatus,
@@ -420,7 +363,7 @@ fun MoreScreen(
             }
 
             // AJUSTES (TEMA, PRIVACIDADE, BIOMETRIA, BACKUP & IMPORTAÇÃO)
-            6 -> {
+            5 -> {
                 item {
                     SettingsPanel(
                         settings = appSettings,
