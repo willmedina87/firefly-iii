@@ -12,6 +12,7 @@ import com.example.data.model.BillEntity
 import com.example.data.model.BudgetEntity
 import com.example.data.model.CapturedNotificationEntity
 import com.example.data.model.CategoryEntity
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.PiggyBankEntity
 import com.example.data.model.PiggyBankEventEntity
 import com.example.data.model.RecurrenceEntity
@@ -31,9 +32,10 @@ import com.example.data.model.TransactionEntity
         BillEntity::class,
         RecurrenceEntity::class,
         TagEntity::class,
-        CapturedNotificationEntity::class
+        CapturedNotificationEntity::class,
+        MerchantRuleEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(FireflyConverters::class)
@@ -48,6 +50,7 @@ abstract class FireflyDatabase : RoomDatabase() {
     abstract fun recurrenceDao(): RecurrenceDao
     abstract fun tagDao(): TagDao
     abstract fun capturedNotificationDao(): CapturedNotificationDao
+    abstract fun merchantRuleDao(): MerchantRuleDao
 
     companion object {
         @Volatile
@@ -108,6 +111,24 @@ abstract class FireflyDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE budgets ADD COLUMN categoryId INTEGER")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS merchant_rules (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        normalizedPattern TEXT NOT NULL,
+                        displayPattern TEXT NOT NULL,
+                        categoryId INTEGER,
+                        accountId INTEGER,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): FireflyDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -115,7 +136,7 @@ abstract class FireflyDatabase : RoomDatabase() {
                     FireflyDatabase::class.java,
                     "firefly_brasil.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }

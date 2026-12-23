@@ -1,0 +1,222 @@
+package com.example
+
+import com.example.data.model.AccountEntity
+import com.example.data.model.AccountType
+import com.example.data.model.BudgetEntity
+import com.example.data.model.CardBrand
+import com.example.data.model.CategoryEntity
+import com.example.data.model.MerchantRuleEntity
+import com.example.data.model.TransactionDisplay
+import com.example.data.model.TransactionEntity
+import com.example.data.model.TransactionType
+import com.example.notifications.BrazilianNotificationParser
+import com.example.notifications.NotificationSourceRegistry
+import com.example.util.BrazilianFormatters
+import com.example.util.DataPortabilityManager
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class JuliusCoreUnitTest {
+
+    @Test
+    fun splitInstallments_preservesExactCentTotal() {
+        val parts3 = BrazilianFormatters.splitInstallments(10_000L, 3)
+        assertEquals(listOf(3334L, 3333L, 3333L), parts3)
+        assertEquals(10_000L, parts3.sum())
+
+        val parts12 = BrazilianFormatters.splitInstallments(100_000L, 12)
+        assertEquals(12, parts12.size)
+        assertEquals(100_000L, parts12.sum())
+        assertEquals(8337L, parts12.first())
+        assertEquals(8333L, parts12.last())
+
+        val parts1 = BrazilianFormatters.splitInstallments(5_550L, 1)
+        assertEquals(listOf(5_550L), parts1)
+    }
+
+    @Test
+    fun calculateCardDueEpochDay_handlesBeforeAndAfterClosingAndFebClamping() {
+        // Fecha dia 1, vence dia 8 -> compra em 15/01 entra na fatura que fecha 01/02 e vence 08/02
+        val p1 = LocalDate.of(2026, 1, 15).toEpochDay()
+        val due1 = LocalDate.ofEpochDay(BrazilianFormatters.calculateCardDueEpochDay(p1, closingDay = 1, dueDay = 8))
+        assertEquals(LocalDate.of(2026, 2, 8), due1)
+
+        // Fecha dia 25, vence dia 5 -> compra em 20/01 (antes do fechamento 25/01) vence em 05/02
+        val p2 = LocalDate.of(2026, 1, 20).toEpochDay()
+        val due2 = LocalDate.ofEpochDay(BrazilianFormatters.calculateCardDueEpochDay(p2, closingDay = 25, dueDay = 5))
+        assertEquals(LocalDate.of(2026, 2, 5), due2)
+
+        // Fecha dia 25, vence dia 5 -> compra em 26/01 (após fechamento) fecha 25/02 e vence em 05/03
+        val p3 = LocalDate.of(2026, 1, 26).toEpochDay()
+        val due3 = LocalDate.ofEpochDay(BrazilianFormatters.calculateCardDueEpochDay(p3, closingDay = 25, dueDay = 5))
+        assertEquals(LocalDate.of(2026, 3, 5), due3)
+
+        // Vencimento dia 31 em fevereiro deve ser ajustado para 28/02 (ano não bissexto)
+        val p4 = LocalDate.of(2026, 2, 5).toEpochDay()
+        val due4 = LocalDate.ofEpochDay(BrazilianFormatters.calculateCardDueEpochDay(p4, closingDay = 10, dueDay = 31))
+        assertEquals(LocalDate.of(2026, 2, 28), due4)
+    }
+
+    @Test
+    fun formatRelativeDayHeaderBr_formatsTodayYesterdayTomorrow() {
+        val today = LocalDate.of(2026, 12, 22).toEpochDay()
+        assertTrue(BrazilianFormatters.formatRelativeDayHeaderBr(today, today).startsWith("Hoje"))
+        assertTrue(BrazilianFormatters.formatRelativeDayHeaderBr(today - 1, today).startsWith("Ontem"))
+        assertTrue(BrazilianFormatters.formatRelativeDayHeaderBr(today + 1, today).startsWith("Amanhã"))
+    }
+
+    @Test
+    fun notificationParser_appliesLearnedMerchantRuleOverHeuristics() {
+        val nubank = NotificationSourceRegistry.findByKey("nubank")!!
+        val accounts = listOf(
+            AccountEntity(id = 1L, name = "Conta Pix", type = AccountType.CHECKING_PIX),
+            AccountEntity(id = 2L, name = "Nubank", type = AccountType.CREDIT_CARD, cardBrand = CardBrand.NUBANK)
+        )
+        val categories = listOf(
+            CategoryEntity(id = 10L, name = "Alimentação"),
+            CategoryEntity(id = 20L, name = "Lazer")
+        )
+        val rules = listOf(
+            MerchantRuleEntity(
+                id = 1L,
+                normalizedPattern = "padaria central",
+                displayPattern = "Padaria Central",
+                categoryId = 20L,
+                accountId = 1L
+            )
+        )
+
+        val captured = BrazilianNotificationParser.buildCapturedEntity(
+            source = nubank,
+            sourcePackage = "com.nu.production",
+            rawTitle = "Compra aprovada",
+            rawBody = "Compra de R$ 42,50 aprovada em Padaria Central com o cartão de crédito.",
+            accounts = accounts,
+            categories = categories,
+            preferredAccountId = 2L,
+            learnedRules = rules
+        )
+
+        assertNotNull(captured)
+        assertEquals("Padaria Central", captured!!.parsedDescription)
+        assertEquals(4250L, captured.parsedAmountCents)
+        assertEquals(20L, captured.suggestedCategoryId) // learned rule wins over heuristic Alimentação
+        assertEquals(1L, captured.suggestedAccountId)   // learned rule wins over preferredAccountId
+    }
+
+    @Test
+    fun notificationParser_ignoresOtpAndParsesInstallments() {
+        val sms = NotificationSourceRegistry.findByKey("sms")!!
+        val otp = BrazilianNotificationParser.parse(sms, "Itaú", "Seu código de verificação é 123456 para R$ 10,00")
+        assertNull(otp)
+
+        val parsed = BrazilianNotificationParser.parse(
+            sms,
+            "Itaú SMS",
+            "Compra aprovada no cartao em Loja Teste de R$ 300,00 em 3x."
+        )
+        assertNotNull(parsed)
+        assertEquals(30_000L, parsed!!.amountCents)
+        assertEquals(3, parsed.installments)
+        assertEquals(TransactionType.EXPENSE, parsed.type)
+    }
+
+    @Test
+    fun dataPortability_csvExportJsonBackupAndOfxCsvImport() {
+        val acc = AccountEntity(id = 1L, name = "Nubank", type = AccountType.CREDIT_CARD, cardBrand = CardBrand.NUBANK)
+        val cat = CategoryEntity(id = 5L, name = "Alimentação")
+        val budget = BudgetEntity(id = 9L, name = "Alimentação", monthlyLimitCents = 150_000L, categoryId = 5L)
+        val tx = TransactionEntity(
+            id = 100L,
+            description = "Padaria; Especial",
+            amountCents = 2590L,
+            type = TransactionType.EXPENSE,
+            epochDay = LocalDate.of(2026, 12, 22).toEpochDay(),
+            sourceAccountId = 1L,
+            categoryId = 5L,
+            tagsCsv = "pix"
+        )
+
+        // 1. CSV export
+        val csv = DataPortabilityManager.exportTransactionsCsv(
+            listOf(
+                TransactionDisplay(
+                    transaction = tx,
+                    sourceAccountName = acc.name,
+                    destinationAccountName = null,
+                    categoryName = cat.name,
+                    subcategoryName = null,
+                    categoryColorHex = cat.colorHex,
+                    categoryIconKey = cat.iconKey,
+                    budgetName = budget.name,
+                    tags = listOf("pix")
+                )
+            )
+        )
+        assertTrue(csv.startsWith("\uFEFFData;Vencimento;"))
+        assertTrue(csv.contains("\"Padaria; Especial\""))
+        assertTrue(csv.contains("-25,90"))
+
+        // 2. JSON backup round-trip
+        val json = DataPortabilityManager.serializeBackup(
+            accounts = listOf(acc),
+            categories = listOf(cat),
+            subcategories = emptyList(),
+            budgets = listOf(budget),
+            transactions = listOf(tx),
+            piggyBanks = emptyList(),
+            piggyEvents = emptyList(),
+            bills = emptyList(),
+            recurrences = emptyList(),
+            tags = emptyList()
+        )
+        val restored = DataPortabilityManager.backupToEntities(DataPortabilityManager.deserializeBackup(json))
+        assertEquals(1, restored.budgets.size)
+        assertEquals(5L, restored.budgets.first().categoryId)
+        assertEquals(1, restored.transactions.size)
+        assertEquals(2590L, restored.transactions.first().amountCents)
+
+        // 3. Nubank CSV import
+        val nubankCsv = """
+            date,title,amount
+            2026-12-20,Supermercado Extra,149.90
+            2026-12-21,Estorno Loja,-50.00
+        """.trimIndent()
+        val csvRows = DataPortabilityManager.parseStatementFile(nubankCsv, isCreditCardTarget = true)
+        assertEquals(2, csvRows.size)
+        assertEquals(TransactionType.EXPENSE, csvRows[0].type)
+        assertEquals(14990L, csvRows[0].amountCents)
+        assertEquals(TransactionType.INCOME, csvRows[1].type)
+        assertEquals(5000L, csvRows[1].amountCents)
+
+        // 4. OFX import
+        val ofx = """
+            OFXHEADER:100
+            <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+            <STMTTRN>
+            <TRNTYPE>DEBIT
+            <DTPOSTED>20261218120000[-3:BRT]
+            <TRNAMT>-89.50
+            <MEMO>Posto Ipiranga
+            </STMTTRN>
+            <STMTTRN>
+            <TRNTYPE>CREDIT
+            <DTPOSTED>20261219120000[-3:BRT]
+            <TRNAMT>1200.00
+            <MEMO>Pix Recebido Cliente
+            </STMTTRN>
+            </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>
+        """.trimIndent()
+        val ofxRows = DataPortabilityManager.parseStatementFile(ofx, isCreditCardTarget = false)
+        assertEquals(2, ofxRows.size)
+        assertEquals("Posto Ipiranga", ofxRows[0].description)
+        assertEquals(TransactionType.EXPENSE, ofxRows[0].type)
+        assertEquals(8950L, ofxRows[0].amountCents)
+        assertEquals(TransactionType.INCOME, ofxRows[1].type)
+        assertEquals(120000L, ofxRows[1].amountCents)
+    }
+}

@@ -75,6 +75,8 @@ import com.example.ui.theme.FireflyAmberContainer
 import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.IncomeGreenSoft
 import com.example.ui.theme.OnFireflyAmberContainer
+import com.example.ui.components.formatBrlRespectingPrivacy
+import com.example.ui.theme.LocalJuliusColors
 import com.example.util.BrazilianFormatters
 
 @Composable
@@ -82,6 +84,7 @@ fun PlanningScreen(
     uiState: FireflyUiState,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onGoToCurrentMonth: () -> Unit,
     onSaveBudget: (BudgetEntity) -> Unit,
     onDeleteBudget: (BudgetEntity) -> Unit,
     onSavePiggyBank: (PiggyBankEntity) -> Unit,
@@ -92,6 +95,7 @@ fun PlanningScreen(
     onPayBill: (BillEntity, Long, Long, Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalJuliusColors.current
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Orçamentos", "Cofrinhos", "Contas a Pagar")
 
@@ -145,7 +149,8 @@ fun PlanningScreen(
                     MonthSelectorBar(
                         yearMonth = uiState.selectedYearMonth,
                         onPrevious = onPreviousMonth,
-                        onNext = onNextMonth
+                        onNext = onNextMonth,
+                        onGoToCurrentMonth = onGoToCurrentMonth
                     )
                 }
                 item {
@@ -160,9 +165,9 @@ fun PlanningScreen(
                             Text("Orçado no mês", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             BrlAmountText(cents = totalLimit, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Gasto: ${BrazilianFormatters.formatBrl(totalSpent)}",
+                                text = "Gasto: ${formatBrlRespectingPrivacy(totalSpent)}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (totalSpent > totalLimit && totalLimit > 0) ExpenseCoral else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (totalSpent > totalLimit && totalLimit > 0) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Button(
@@ -194,6 +199,7 @@ fun PlanningScreen(
                     items(uiState.budgets, key = { it.budget.id }) { bp ->
                         BudgetCardItem(
                             bp = bp,
+                            monthElapsedRatio = uiState.monthElapsedRatio,
                             onEdit = {
                                 editingBudget = bp.budget
                                 showBudgetDialog = true
@@ -325,6 +331,7 @@ fun PlanningScreen(
     if (showBudgetDialog) {
         BudgetEditorDialog(
             initial = editingBudget,
+            categories = uiState.categories,
             onSave = {
                 onSaveBudget(it)
                 showBudgetDialog = false
@@ -422,15 +429,18 @@ fun PlanningScreen(
 @Composable
 private fun BudgetCardItem(
     bp: BudgetProgress,
+    monthElapsedRatio: Float,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val colors = LocalJuliusColors.current
     val barColor = when {
-        bp.ratio >= 1f -> ExpenseCoral
-        bp.ratio >= 0.75f -> FireflyAmber
-        else -> EmeraldPrimary
+        bp.ratio >= 1f -> colors.expense
+        bp.ratio >= 0.75f -> colors.warning
+        else -> MaterialTheme.colorScheme.primary
     }
     val pct = (bp.ratio * 100).toInt()
+    val monthPct = (monthElapsedRatio * 100).toInt()
 
     Surface(
         modifier = Modifier
@@ -450,9 +460,28 @@ private fun BudgetCardItem(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(bp.budget.name, style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(bp.budget.name, style = MaterialTheme.typography.titleMedium)
+                        bp.linkedCategoryName?.let { catName ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "Auto: $catName",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                     Text(
-                        text = "Limite: ${BrazilianFormatters.formatBrl(bp.budget.monthlyLimitCents)} • $pct% usado",
+                        text = "Limite: ${formatBrlRespectingPrivacy(bp.budget.monthlyLimitCents)} • $pct% usado" +
+                            if (monthPct in 1..99) " (mês $monthPct%)" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -462,7 +491,7 @@ private fun BudgetCardItem(
                         Icon(Icons.Filled.Edit, contentDescription = "Editar orçamento", modifier = Modifier.size(20.dp))
                     }
                     IconButton(onClick = onDelete) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Excluir orçamento", tint = ExpenseCoral, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Filled.Delete, contentDescription = "Excluir orçamento", tint = colors.expense, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -483,19 +512,19 @@ private fun BudgetCardItem(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Gasto: ${BrazilianFormatters.formatBrl(bp.spentCents)}",
+                    text = "Gasto: ${formatBrlRespectingPrivacy(bp.spentCents)}",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     color = barColor
                 )
                 Text(
                     text = if (bp.remainingCents >= 0) {
-                        "Restam ${BrazilianFormatters.formatBrl(bp.remainingCents)} (${BrazilianFormatters.formatBrl(bp.dailySuggestedCents)}/dia)"
+                        "Restam ${formatBrlRespectingPrivacy(bp.remainingCents)} (${formatBrlRespectingPrivacy(bp.dailySuggestedCents)}/dia)"
                     } else {
-                        "Excedido em ${BrazilianFormatters.formatBrl(-bp.remainingCents)}"
+                        "Excedido em ${formatBrlRespectingPrivacy(-bp.remainingCents)}"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (bp.remainingCents < 0) ExpenseCoral else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (bp.remainingCents < 0) colors.expense else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

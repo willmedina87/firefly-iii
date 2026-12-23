@@ -16,6 +16,7 @@ import com.example.data.model.CardBrand
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategoryScope
 import com.example.data.model.LaunchNature
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.PiggyBankEntity
 import com.example.data.model.PiggyBankEventEntity
 import com.example.data.model.RecurrenceEntity
@@ -27,8 +28,11 @@ import com.example.notifications.BrazilianNotificationParser
 import com.example.notifications.NotificationCapturePreferences
 import com.example.notifications.NotificationSourceRegistry
 import com.example.util.BrazilianFormatters
+import com.example.util.DataPortabilityManager
+import com.example.util.ImportedStatementRow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import java.time.YearMonth
 
 class FireflyRepository(
     private val context: Context,
@@ -50,6 +54,9 @@ class FireflyRepository(
     val tags: Flow<List<TagEntity>> = db.tagDao().observeAll()
     val pendingNotifications: Flow<List<CapturedNotificationEntity>> =
         db.capturedNotificationDao().observeByStatus(CapturedNotificationStatus.PENDING)
+    val allNotifications: Flow<List<CapturedNotificationEntity>> =
+        db.capturedNotificationDao().observeAllRecent()
+    val merchantRules: Flow<List<MerchantRuleEntity>> = db.merchantRuleDao().observeAll()
     val cloudSyncStatus: StateFlow<CloudSyncStatus> = cloudSync.status
 
     private data class PdfCategoryPreset(
@@ -408,18 +415,28 @@ class FireflyRepository(
         cloudSync.deleteEntity(LedgerEntityKind.BUDGET, budget.id)
     }
 
-    suspend fun saveTransaction(transaction: TransactionEntity, installmentCount: Int = 1) {
+    suspend fun saveTransaction(
+        transaction: TransactionEntity,
+        installmentCount: Int = 1,
+        amountIsTotal: Boolean = false
+    ) {
         val parsedTags = BrazilianFormatters.parseTagsCsv(transaction.tagsCsv)
         val encodedTags = BrazilianFormatters.encodeTagsCsv(parsedTags)
         val cleanTransaction = transaction.copy(tagsCsv = encodedTags)
 
         if (cleanTransaction.id == 0L && cleanTransaction.launchNature == LaunchNature.INSTALLMENT && installmentCount > 1) {
+            val amounts = if (amountIsTotal) {
+                BrazilianFormatters.splitInstallments(cleanTransaction.amountCents, installmentCount)
+            } else {
+                List(installmentCount) { cleanTransaction.amountCents }
+            }
             val batch = (1..installmentCount).map { idx ->
                 val dueForInstallment = BrazilianFormatters.addMonthsEpochDay(cleanTransaction.dueEpochDay, idx - 1)
                 val settledThis = idx == 1 && cleanTransaction.isSettled
                 cleanTransaction.copy(
                     id = cloudSync.generateLocalId(),
                     description = "${cleanTransaction.description} $idx/$installmentCount",
+                    amountCents = amounts[idx - 1].coerceAtLeast(1L),
                     dueEpochDay = dueForInstallment,
                     isSettled = settledThis,
                     settledEpochDay = if (settledThis) (cleanTransaction.settledEpochDay ?: cleanTransaction.epochDay) else null,
@@ -439,6 +456,52 @@ class FireflyRepository(
             cloudSync.upsertTransaction(cleanTransaction, isNew = false)
         }
         ensureTagsExist(parsedTags)
+    }
+
+    suspend fun restoreTransaction(transaction: TransactionEntity) {
+        val entity = if (transaction.id == 0L) transaction.copy(id = cloudSync.generateLocalId()) else transaction
+        db.transactionDao().insert(entity)
+        cloudSync.upsertTransaction(entity, isNew = true)
+    }
+
+    suspend fun payCreditCardInvoice(
+        cardAccount: AccountEntity,
+        sourceAccountId: Long,
+        invoiceYearMonth: YearMonth,
+        paidEpochDay: Long,
+        invoiceTransactionIds: List<Long>,
+        paidAmountCents: Long
+    ) {
+        val allTxs = db.transactionDao().getAllOnce()
+        val idSet = invoiceTransactionIds.toSet()
+        for (tx in allTxs) {
+            if (tx.id in idSet && !tx.isSettled) {
+                val settledTx = tx.copy(isSettled = true, settledEpochDay = paidEpochDay)
+                db.transactionDao().update(settledTx)
+                cloudSync.upsertTransaction(settledTx, isNew = false)
+            }
+        }
+        if (paidAmountCents > 0L && sourceAccountId > 0L && sourceAccountId != cardAccount.id) {
+            val monthLabel = BrazilianFormatters.formatMonthYearBr(invoiceYearMonth)
+            val transfer = TransactionEntity(
+                id = cloudSync.generateLocalId(),
+                description = "Pagamento fatura ${cardAccount.name} ($monthLabel)",
+                amountCents = paidAmountCents,
+                type = TransactionType.TRANSFER,
+                epochDay = paidEpochDay,
+                dueEpochDay = paidEpochDay,
+                isSettled = true,
+                settledEpochDay = paidEpochDay,
+                launchNature = LaunchNature.FIXED,
+                sourceAccountId = sourceAccountId,
+                destinationAccountId = cardAccount.id,
+                tagsCsv = "fatura",
+                notes = "Quitação de fatura do cartão ${cardAccount.name} referente a $monthLabel"
+            )
+            db.transactionDao().insert(transfer)
+            cloudSync.upsertTransaction(transfer, isNew = true)
+            ensureTagsExist(listOf("fatura"))
+        }
     }
 
     suspend fun toggleTransactionSettled(transaction: TransactionEntity) {
@@ -706,11 +769,6 @@ class FireflyRepository(
         }
         val installments = item.suggestedInstallments.coerceAtLeast(1)
         val nature = if (installments > 1) LaunchNature.INSTALLMENT else LaunchNature.VARIABLE
-        val amountPerInstallment = if (installments > 1) {
-            (item.parsedAmountCents / installments).coerceAtLeast(1L)
-        } else {
-            item.parsedAmountCents
-        }
         val tags = buildList {
             if (item.rawBody.contains("pix", ignoreCase = true) || item.rawTitle.contains("pix", ignoreCase = true)) {
                 add("pix")
@@ -721,7 +779,7 @@ class FireflyRepository(
         val tx = TransactionEntity(
             id = 0L,
             description = item.parsedDescription,
-            amountCents = amountPerInstallment,
+            amountCents = item.parsedAmountCents,
             type = item.parsedType,
             epochDay = item.parsedEpochDay,
             dueEpochDay = dueDay,
@@ -733,8 +791,22 @@ class FireflyRepository(
             tagsCsv = tags,
             notes = "Capturado via notificação (${item.sourceName}): ${item.rawBody.take(180)}"
         )
-        saveTransaction(tx, installmentCount = installments)
+        saveTransaction(tx, installmentCount = installments, amountIsTotal = installments > 1)
         db.capturedNotificationDao().updateStatus(item.id, CapturedNotificationStatus.APPROVED)
+    }
+
+    suspend fun approveAllPendingNotifications(): Int {
+        val pending = db.capturedNotificationDao().getByStatusOnce(CapturedNotificationStatus.PENDING)
+        pending.forEach { approveCapturedNotification(it) }
+        return pending.size
+    }
+
+    suspend fun dismissAllPendingNotifications(): Int {
+        val pending = db.capturedNotificationDao().getByStatusOnce(CapturedNotificationStatus.PENDING)
+        if (pending.isNotEmpty()) {
+            db.capturedNotificationDao().updateAllPendingStatus(CapturedNotificationStatus.DISMISSED)
+        }
+        return pending.size
     }
 
     suspend fun markCapturedNotificationApproved(notificationId: Long) {
@@ -745,10 +817,34 @@ class FireflyRepository(
         db.capturedNotificationDao().updateStatus(notificationId, CapturedNotificationStatus.DISMISSED)
     }
 
+    suspend fun restoreCapturedNotification(notificationId: Long) {
+        db.capturedNotificationDao().updateStatus(notificationId, CapturedNotificationStatus.PENDING)
+    }
+
+    suspend fun learnMerchantRule(description: String, categoryId: Long?, accountId: Long?) {
+        val pattern = BrazilianNotificationParser.normalizeMerchantPattern(description)
+        if (pattern.length < 3 || (categoryId == null && accountId == null)) return
+        val existing = db.merchantRuleDao().findByPattern(pattern)
+        val rule = MerchantRuleEntity(
+            id = existing?.id ?: 0L,
+            normalizedPattern = pattern,
+            displayPattern = description.trim().take(60),
+            categoryId = categoryId ?: existing?.categoryId,
+            accountId = accountId ?: existing?.accountId,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        db.merchantRuleDao().insert(rule)
+    }
+
+    suspend fun deleteMerchantRule(rule: MerchantRuleEntity) {
+        db.merchantRuleDao().delete(rule)
+    }
+
     suspend fun simulateBankNotification(sourceKey: String, title: String, body: String): Boolean {
         val source = NotificationSourceRegistry.findByKey(sourceKey) ?: return false
         val accounts = db.accountDao().getAllOnce()
         val categories = db.categoryDao().getAllOnce()
+        val learnedRules = db.merchantRuleDao().getAllOnce()
         val preferredAccId = notifPrefs.getDefaultAccountId(source.key)
         val captured = BrazilianNotificationParser.buildCapturedEntity(
             source = source,
@@ -757,10 +853,111 @@ class FireflyRepository(
             rawBody = body,
             accounts = accounts,
             categories = categories,
-            preferredAccountId = preferredAccId
+            preferredAccountId = preferredAccId,
+            learnedRules = learnedRules
         ) ?: return false
         db.capturedNotificationDao().insert(captured)
         return true
+    }
+
+    // --- Portabilidade de Dados (Backup JSON & Importação CSV/OFX) ---
+
+    suspend fun exportBackupJson(): String {
+        return DataPortabilityManager.serializeBackup(
+            accounts = db.accountDao().getAllOnce(),
+            categories = db.categoryDao().getAllOnce(),
+            subcategories = db.subcategoryDao().getAllOnce(),
+            budgets = db.budgetDao().getAllOnce(),
+            transactions = db.transactionDao().getAllOnce(),
+            piggyBanks = db.piggyBankDao().getAllOnce(),
+            piggyEvents = db.piggyBankDao().getAllEventsOnce(),
+            bills = db.billDao().getAllOnce(),
+            recurrences = db.recurrenceDao().getAllOnce(),
+            tags = db.tagDao().getAllOnce()
+        )
+    }
+
+    suspend fun restoreBackupJson(rawJson: String): Result<Int> = runCatching {
+        val payload = DataPortabilityManager.deserializeBackup(rawJson)
+        val entities = DataPortabilityManager.backupToEntities(payload)
+
+        if (entities.accounts.isNotEmpty()) db.accountDao().insertAll(entities.accounts)
+        if (entities.categories.isNotEmpty()) db.categoryDao().insertAll(entities.categories)
+        if (entities.subcategories.isNotEmpty()) db.subcategoryDao().insertAll(entities.subcategories)
+        if (entities.budgets.isNotEmpty()) db.budgetDao().insertAll(entities.budgets)
+        if (entities.piggyBanks.isNotEmpty()) db.piggyBankDao().insertAll(entities.piggyBanks)
+        if (entities.piggyEvents.isNotEmpty()) db.piggyBankDao().insertAllEvents(entities.piggyEvents)
+        if (entities.bills.isNotEmpty()) db.billDao().insertAll(entities.bills)
+        if (entities.recurrences.isNotEmpty()) db.recurrenceDao().insertAll(entities.recurrences)
+        if (entities.tags.isNotEmpty()) db.tagDao().insertAll(entities.tags)
+        if (entities.transactions.isNotEmpty()) db.transactionDao().insertAll(entities.transactions)
+
+        entities.accounts.forEach {
+            cloudSync.upsertEntity(LedgerEntityKind.ACCOUNT, it.id, it.name, CloudEntityMapper.accountPayload(it), isNew = false)
+        }
+        entities.categories.forEach {
+            cloudSync.upsertEntity(LedgerEntityKind.CATEGORY, it.id, it.name, CloudEntityMapper.categoryPayload(it), isNew = false)
+        }
+        entities.budgets.forEach {
+            cloudSync.upsertEntity(LedgerEntityKind.BUDGET, it.id, it.name, CloudEntityMapper.budgetPayload(it), isNew = false)
+        }
+        entities.transactions.forEach { cloudSync.upsertTransaction(it, isNew = false) }
+
+        entities.transactions.size
+    }
+
+    suspend fun importStatementFile(content: String, targetAccountId: Long): Result<Int> = runCatching {
+        val accounts = db.accountDao().getAllOnce()
+        val targetAcc = accounts.firstOrNull { it.id == targetAccountId }
+            ?: accounts.firstOrNull()
+            ?: error("Nenhuma conta cadastrada para importação.")
+        val isCard = targetAcc.type == AccountType.CREDIT_CARD
+        val rows = DataPortabilityManager.parseStatementFile(content, isCreditCardTarget = isCard)
+        if (rows.isEmpty()) error("Nenhum lançamento válido encontrado no arquivo CSV/OFX.")
+
+        val existing = db.transactionDao().getAllOnce()
+        val existingFingerprints = existing.map {
+            "${it.sourceAccountId}|${it.epochDay}|${it.amountCents}|${it.description.lowercase().trim()}"
+        }.toMutableSet()
+
+        val categories = db.categoryDao().getAllOnce()
+        val rules = db.merchantRuleDao().getAllOnce()
+
+        var imported = 0
+        for (row in rows) {
+            val fp = "${targetAcc.id}|${row.epochDay}|${row.amountCents}|${row.description.lowercase().trim()}"
+            if (fp in existingFingerprints) continue
+            existingFingerprints.add(fp)
+
+            val normDesc = BrazilianNotificationParser.normalizeMerchantPattern(row.description)
+            val ruleCat = rules.firstOrNull {
+                it.normalizedPattern.length >= 3 && normDesc.contains(it.normalizedPattern)
+            }?.categoryId?.takeIf { cid -> categories.any { it.id == cid } }
+
+            val dueDay = if (isCard) {
+                BrazilianFormatters.calculateCardDueEpochDay(row.epochDay, targetAcc.closingDay, targetAcc.dueDay)
+            } else {
+                row.epochDay
+            }
+
+            val tx = TransactionEntity(
+                id = 0L,
+                description = row.description,
+                amountCents = row.amountCents,
+                type = row.type,
+                epochDay = row.epochDay,
+                dueEpochDay = dueDay,
+                isSettled = !isCard,
+                settledEpochDay = if (!isCard) row.epochDay else null,
+                launchNature = LaunchNature.VARIABLE,
+                sourceAccountId = targetAcc.id,
+                categoryId = ruleCat,
+                notes = row.notes
+            )
+            saveTransaction(tx)
+            imported++
+        }
+        imported
     }
 
     companion object {

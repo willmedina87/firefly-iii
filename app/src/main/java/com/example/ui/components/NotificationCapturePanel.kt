@@ -58,19 +58,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import com.example.data.model.AccountEntity
 import com.example.data.model.CapturedNotificationEntity
+import com.example.data.model.CapturedNotificationStatus
 import com.example.data.model.CategoryEntity
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.TransactionType
 import com.example.notifications.NotificationCapturePreferences
 import com.example.notifications.NotificationSource
 import com.example.notifications.NotificationSourceRegistry
 import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.ExpenseCoral
-import com.example.ui.theme.FireflyAmber
-import com.example.ui.theme.FireflyAmberContainer
-import com.example.ui.theme.IncomeGreen
-import com.example.ui.theme.OnFireflyAmberContainer
+import com.example.ui.theme.LocalJuliusColors
 import com.example.util.BrazilianFormatters
 
 @Composable
@@ -86,7 +91,7 @@ fun PendingNotificationsBanner(
             .testTag("pending_notifications_banner"),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
-        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
     ) {
         Row(
             modifier = Modifier
@@ -103,13 +108,13 @@ fun PendingNotificationsBanner(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(EmeraldPrimary.copy(alpha = 0.16f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.NotificationsActive,
                         contentDescription = null,
-                        tint = EmeraldPrimary,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -145,15 +150,22 @@ fun PendingNotificationsBanner(
 @Composable
 fun NotificationCapturePanel(
     pendingNotifications: List<CapturedNotificationEntity>,
+    allNotifications: List<CapturedNotificationEntity> = pendingNotifications,
+    merchantRules: List<MerchantRuleEntity> = emptyList(),
     accounts: List<AccountEntity>,
     categories: List<CategoryEntity>,
     onApprove: (CapturedNotificationEntity) -> Unit,
+    onApproveAll: () -> Unit = {},
+    onDismissAll: () -> Unit = {},
     onEditBeforeApprove: (CapturedNotificationEntity) -> Unit,
     onDismiss: (Long) -> Unit,
+    onRestore: (Long) -> Unit = {},
+    onDeleteRule: (MerchantRuleEntity) -> Unit = {},
     onSimulate: (sourceKey: String, title: String, body: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colors = LocalJuliusColors.current
     val prefs = remember(context) { NotificationCapturePreferences(context) }
 
     var hasPermission by remember {
@@ -162,6 +174,7 @@ fun NotificationCapturePanel(
     var masterEnabled by remember { mutableStateOf(prefs.isMasterEnabled()) }
     var prefsVersion by remember { mutableIntStateOf(0) }
     var showSimulatorDialog by remember { mutableStateOf(false) }
+    var queueTab by remember { mutableIntStateOf(0) } // 0 = Pendentes, 1 = Histórico, 2 = Regras
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         hasPermission = NotificationCapturePreferences.isNotificationListenerEnabled(context)
@@ -169,6 +182,9 @@ fun NotificationCapturePanel(
 
     val accountMap = remember(accounts) { accounts.associateBy { it.id } }
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
+    val historyItems = remember(allNotifications) {
+        allNotifications.filter { it.status != CapturedNotificationStatus.PENDING }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -178,10 +194,10 @@ fun NotificationCapturePanel(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            color = if (hasPermission) MaterialTheme.colorScheme.primaryContainer else FireflyAmberContainer,
+            color = if (hasPermission) MaterialTheme.colorScheme.primaryContainer else colors.warningContainer,
             border = BorderStroke(
                 1.dp,
-                if (hasPermission) EmeraldPrimary.copy(alpha = 0.35f) else FireflyAmber.copy(alpha = 0.4f)
+                if (hasPermission) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else colors.warning.copy(alpha = 0.4f)
             )
         ) {
             Column(
@@ -195,7 +211,7 @@ fun NotificationCapturePanel(
                     Icon(
                         imageVector = if (hasPermission) Icons.Filled.CheckCircle else Icons.Filled.NotificationsOff,
                         contentDescription = null,
-                        tint = if (hasPermission) EmeraldPrimary else FireflyAmber,
+                        tint = if (hasPermission) MaterialTheme.colorScheme.primary else colors.warning,
                         modifier = Modifier.size(24.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -209,7 +225,7 @@ fun NotificationCapturePanel(
                             color = if (hasPermission) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
-                                OnFireflyAmberContainer
+                                colors.onWarningContainer
                             }
                         )
                         Text(
@@ -222,7 +238,7 @@ fun NotificationCapturePanel(
                             color = if (hasPermission) {
                                 MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                             } else {
-                                OnFireflyAmberContainer.copy(alpha = 0.9f)
+                                colors.onWarningContainer.copy(alpha = 0.9f)
                             }
                         )
                     }
@@ -267,43 +283,180 @@ fun NotificationCapturePanel(
             }
         }
 
-        // Review Queue Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Fila de revisão (${pendingNotifications.size})",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = "Nada é lançado sem sua confirmação em 1 toque",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        // Sub-tabs: Pendentes / Histórico / Regras aprendidas
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            val labels = listOf(
+                "Fila (${pendingNotifications.size})",
+                "Histórico (${historyItems.size})",
+                "Regras (${merchantRules.size})"
+            )
+            labels.forEachIndexed { idx, lbl ->
+                SegmentedButton(
+                    selected = queueTab == idx,
+                    onClick = { queueTab = idx },
+                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = labels.size)
+                ) {
+                    Text(lbl, maxLines = 1)
+                }
             }
         }
 
-        if (pendingNotifications.isEmpty()) {
-            EmptyStateCard(
-                title = "Nenhuma notificação pendente",
-                description = "Quando chegar uma notificação de compra no cartão, Pix ou SMS de banco, ela aparecerá aqui pronta para confirmar.",
-                actionLabel = "Simular notificação de teste",
-                onAction = { showSimulatorDialog = true }
-            )
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                pendingNotifications.forEach { item ->
-                    CapturedNotificationCard(
-                        item = item,
-                        accountName = item.suggestedAccountId?.let { accountMap[it]?.name },
-                        categoryName = item.suggestedCategoryId?.let { categoryMap[it]?.name },
-                        onApprove = { onApprove(item) },
-                        onEdit = { onEditBeforeApprove(item) },
-                        onDismiss = { onDismiss(item.id) }
+        when (queueTab) {
+            0 -> {
+                if (pendingNotifications.size > 1) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = onApproveAll,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("approve_all_notifications_button")
+                        ) {
+                            Icon(Icons.Filled.DoneAll, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Confirmar todas")
+                        }
+                        OutlinedButton(
+                            onClick = onDismissAll,
+                            modifier = Modifier.testTag("dismiss_all_notifications_button")
+                        ) {
+                            Text("Ignorar todas")
+                        }
+                    }
+                }
+
+                if (pendingNotifications.isEmpty()) {
+                    EmptyStateCard(
+                        title = "Nenhuma notificação pendente",
+                        description = "Quando chegar uma notificação de compra no cartão, Pix ou SMS de banco, ela aparecerá aqui pronta para confirmar.",
+                        actionLabel = "Simular notificação de teste",
+                        onAction = { showSimulatorDialog = true }
                     )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pendingNotifications.forEach { item ->
+                            CapturedNotificationCard(
+                                item = item,
+                                accountName = item.suggestedAccountId?.let { accountMap[it]?.name },
+                                categoryName = item.suggestedCategoryId?.let { categoryMap[it]?.name },
+                                onApprove = { onApprove(item) },
+                                onEdit = { onEditBeforeApprove(item) },
+                                onDismiss = { onDismiss(item.id) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            1 -> {
+                if (historyItems.isEmpty()) {
+                    EmptyStateCard(
+                        title = "Histórico vazio",
+                        description = "Notificações confirmadas ou ignoradas aparecem aqui para consulta ou restauração.",
+                        showIllustration = false
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        historyItems.take(30).forEach { item ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.parsedDescription,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${item.sourceName} • ${item.status.labelPt} • ${formatBrlRespectingPrivacy(item.parsedAmountCents)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (item.status == CapturedNotificationStatus.DISMISSED) {
+                                        TextButton(onClick = { onRestore(item.id) }) {
+                                            Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Restaurar")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            2 -> {
+                if (merchantRules.isEmpty()) {
+                    EmptyStateCard(
+                        title = "Nenhuma regra aprendida ainda",
+                        description = "Ao editar uma notificação antes de confirmar, o Julius memoriza automaticamente a categoria e conta do estabelecimento para futuras compras.",
+                        showIllustration = false
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        merchantRules.forEach { rule ->
+                            val catName = rule.categoryId?.let { categoryMap[it]?.name }
+                            val accName = rule.accountId?.let { accountMap[it]?.name }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column {
+                                            Text(rule.displayPattern, style = MaterialTheme.typography.titleSmall)
+                                            Text(
+                                                text = listOfNotNull(catName?.let { "Cat.: $it" }, accName?.let { "Conta: $it" }).joinToString(" • "),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    IconButton(onClick = { onDeleteRule(rule) }) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = "Remover regra",
+                                            tint = colors.expense,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -396,7 +549,8 @@ private fun CapturedNotificationCard(
     onEdit: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val amountColor = if (item.parsedType == TransactionType.INCOME) IncomeGreen else ExpenseCoral
+    val colors = LocalJuliusColors.current
+    val amountColor = if (item.parsedType == TransactionType.INCOME) colors.income else colors.expense
     val sign = if (item.parsedType == TransactionType.INCOME) "+" else "-"
 
     Surface(

@@ -278,7 +278,8 @@ object CloudEntityMapper {
     fun budgetPayload(b: BudgetEntity): Map<String, Any?> = mapOf(
         "monthlyLimitCents" to b.monthlyLimitCents,
         "colorHex" to b.colorHex,
-        "active" to b.active
+        "active" to b.active,
+        "categoryId" to b.categoryId
     )
 
     fun piggyBankPayload(p: PiggyBankEntity): Map<String, Any?> = mapOf(
@@ -394,7 +395,8 @@ object CloudEntityMapper {
             name = doc.name,
             monthlyLimitCents = p.long("monthlyLimitCents", 0L),
             colorHex = p.long("colorHex", 0xFF0B6E53),
-            active = p.bool("active", true)
+            active = p.bool("active", true),
+            categoryId = p.optLong("categoryId")
         )
     }
 

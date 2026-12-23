@@ -316,6 +316,12 @@ interface CapturedNotificationDao {
     @Query("SELECT * FROM captured_notifications WHERE status = :status ORDER BY receivedAtMillis DESC")
     fun observeByStatus(status: CapturedNotificationStatus = CapturedNotificationStatus.PENDING): Flow<List<CapturedNotificationEntity>>
 
+    @Query("SELECT * FROM captured_notifications ORDER BY receivedAtMillis DESC LIMIT 120")
+    fun observeAllRecent(): Flow<List<CapturedNotificationEntity>>
+
+    @Query("SELECT * FROM captured_notifications WHERE status = :status ORDER BY receivedAtMillis DESC")
+    suspend fun getByStatusOnce(status: CapturedNotificationStatus = CapturedNotificationStatus.PENDING): List<CapturedNotificationEntity>
+
     @Query("SELECT COUNT(*) FROM captured_notifications WHERE dedupHash = :hash AND receivedAtMillis >= :sinceMillis")
     suspend fun countRecentByHash(hash: String, sinceMillis: Long): Int
 
@@ -325,6 +331,30 @@ interface CapturedNotificationDao {
     @Query("UPDATE captured_notifications SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Long, status: CapturedNotificationStatus)
 
+    @Query("UPDATE captured_notifications SET status = :status WHERE status = 'PENDING'")
+    suspend fun updateAllPendingStatus(status: CapturedNotificationStatus)
+
     @Query("DELETE FROM captured_notifications WHERE status != 'PENDING'")
     suspend fun clearProcessed()
+}
+
+@Dao
+interface MerchantRuleDao {
+    @Query("SELECT * FROM merchant_rules ORDER BY updatedAtMillis DESC")
+    fun observeAll(): Flow<List<com.example.data.model.MerchantRuleEntity>>
+
+    @Query("SELECT * FROM merchant_rules ORDER BY updatedAtMillis DESC")
+    suspend fun getAllOnce(): List<com.example.data.model.MerchantRuleEntity>
+
+    @Query("SELECT * FROM merchant_rules WHERE normalizedPattern = :pattern LIMIT 1")
+    suspend fun findByPattern(pattern: String): com.example.data.model.MerchantRuleEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(rule: com.example.data.model.MerchantRuleEntity): Long
+
+    @Delete
+    suspend fun delete(rule: com.example.data.model.MerchantRuleEntity)
+
+    @Query("DELETE FROM merchant_rules")
+    suspend fun deleteAll()
 }

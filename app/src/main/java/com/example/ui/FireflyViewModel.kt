@@ -17,6 +17,7 @@ import com.example.data.model.CardBrand
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategorySpend
 import com.example.data.model.CategoryWithSubcategories
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.MonthlyCashFlow
 import com.example.data.model.PiggyBankDisplay
 import com.example.data.model.PiggyBankEntity
@@ -36,10 +37,12 @@ import com.example.data.model.UnifiedFilterCriteria
 import com.example.data.repository.FireflyRepository
 import com.example.util.BrazilianFormatters
 import com.example.util.FireflyPdfExporter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -92,13 +95,19 @@ data class FireflyUiState(
     val recurrences: List<RecurrenceDisplay> = emptyList(),
     val tagSummaries: List<TagSummary> = emptyList(),
     val pendingNotifications: List<CapturedNotificationEntity> = emptyList(),
+    val allNotifications: List<CapturedNotificationEntity> = emptyList(),
+    val merchantRules: List<MerchantRuleEntity> = emptyList(),
     val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus(),
     val totalAssetsCents: Long = 0L,
     val totalLiabilitiesCents: Long = 0L,
     val netWorthCents: Long = 0L,
+    val projectedMonthEndNetWorthCents: Long = 0L,
     val monthIncomeCents: Long = 0L,
     val monthExpenseCents: Long = 0L,
     val monthNetCents: Long = 0L,
+    val previousMonthIncomeCents: Long = 0L,
+    val previousMonthExpenseCents: Long = 0L,
+    val monthElapsedRatio: Float = 0f,
     val monthlyCashFlow: List<MonthlyCashFlow> = emptyList(),
     val categorySpends: List<CategorySpend> = emptyList(),
     val snackbarMessage: String? = null
@@ -130,12 +139,14 @@ private data class ControlsBundle(
 
 private data class SyncAndNotifBundle(
     val pendingNotifications: List<CapturedNotificationEntity>,
+    val allNotifications: List<CapturedNotificationEntity>,
+    val merchantRules: List<MerchantRuleEntity>,
     val cloudSyncStatus: CloudSyncStatus
 )
 
 class FireflyViewModel(
     private val repository: FireflyRepository,
-    @Suppress("unused") private val currentUserId: String
+    private val currentUserId: String
 ) : ViewModel() {
 
     private val selectedYearMonth = MutableStateFlow(BrazilianFormatters.currentYearMonth())
@@ -146,9 +157,13 @@ class FireflyViewModel(
 
     init {
         viewModelScope.launch {
-            val syncResult = repository.bootstrapCloudSync()
-            if (syncResult.isFailure) {
+            if (currentUserId == OFFLINE_USER_ID) {
                 repository.initializeBrazilianPresetsIfNeeded()
+            } else {
+                val syncResult = repository.bootstrapCloudSync()
+                if (syncResult.isFailure) {
+                    repository.initializeBrazilianPresetsIfNeeded()
+                }
             }
             val generated = repository.processDueRecurrences()
             if (generated > 0) {
@@ -203,9 +218,11 @@ class FireflyViewModel(
 
     private val syncAndNotifFlow = combine(
         repository.pendingNotifications,
+        repository.allNotifications,
+        repository.merchantRules,
         repository.cloudSyncStatus
-    ) { pendingNotifs, syncStatus ->
-        SyncAndNotifBundle(pendingNotifs, syncStatus)
+    ) { pendingNotifs, allNotifs, rules, syncStatus ->
+        SyncAndNotifBundle(pendingNotifs, allNotifs, rules, syncStatus)
     }
 
     val uiState: StateFlow<FireflyUiState> = combine(
@@ -215,11 +232,13 @@ class FireflyViewModel(
         syncAndNotifFlow
     ) { core, planning, controls, syncNotif ->
         buildUiState(core, planning, controls, syncNotif)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = FireflyUiState()
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = FireflyUiState()
+        )
 
     private fun buildUiState(
         core: CoreDataBundle,
@@ -342,6 +361,18 @@ class FireflyViewModel(
             .filter { it.transaction.type == TransactionType.EXPENSE }
             .sumOf { it.transaction.amountCents }
 
+        val (prevStart, prevEnd) = BrazilianFormatters.yearMonthBounds(controls.yearMonth.minusMonths(1))
+        val prevMonthTxs = allTxDisplays.filter {
+            val d = if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay
+            d in prevStart..prevEnd
+        }
+        val prevMonthIncome = prevMonthTxs
+            .filter { it.transaction.type == TransactionType.INCOME }
+            .sumOf { it.transaction.amountCents }
+        val prevMonthExpense = prevMonthTxs
+            .filter { it.transaction.type == TransactionType.EXPENSE }
+            .sumOf { it.transaction.amountCents }
+
         val filter = controls.filter
         val ledgerCriteria = UnifiedFilterCriteria(
             query = filter.query,
@@ -355,17 +386,28 @@ class FireflyViewModel(
         )
         val filteredTx = applyUnifiedFilter(allTxDisplays, ledgerCriteria)
 
-        val daysLeftInMonth = run {
-            val todayDate = LocalDate.now()
-            if (YearMonth.from(todayDate) == controls.yearMonth) {
-                max(1, controls.yearMonth.lengthOfMonth() - todayDate.dayOfMonth + 1)
-            } else {
-                controls.yearMonth.lengthOfMonth()
-            }
+        val todayDate = LocalDate.now()
+        val daysInSelectedMonth = controls.yearMonth.lengthOfMonth()
+        val daysLeftInMonth = if (YearMonth.from(todayDate) == controls.yearMonth) {
+            max(1, daysInSelectedMonth - todayDate.dayOfMonth + 1)
+        } else {
+            daysInSelectedMonth
         }
+        val monthElapsedRatio = when {
+            YearMonth.from(todayDate) == controls.yearMonth ->
+                (todayDate.dayOfMonth.toFloat() / daysInSelectedMonth.toFloat()).coerceIn(0f, 1f)
+            controls.yearMonth.isBefore(YearMonth.from(todayDate)) -> 1f
+            else -> 0f
+        }
+
         val budgetProgressList = core.budgets.map { budget ->
             val spent = monthTxDisplays
-                .filter { it.transaction.type == TransactionType.EXPENSE && it.transaction.budgetId == budget.id }
+                .filter { txDisp ->
+                    txDisp.transaction.type == TransactionType.EXPENSE && (
+                        txDisp.transaction.budgetId == budget.id ||
+                            (budget.categoryId != null && txDisp.transaction.categoryId == budget.categoryId)
+                        )
+                }
                 .sumOf { it.transaction.amountCents }
             val remaining = budget.monthlyLimitCents - spent
             val ratio = if (budget.monthlyLimitCents > 0L) {
@@ -377,7 +419,8 @@ class FireflyViewModel(
                 spentCents = spent,
                 remainingCents = remaining,
                 ratio = ratio,
-                dailySuggestedCents = dailySuggested
+                dailySuggestedCents = dailySuggested,
+                linkedCategoryName = budget.categoryId?.let { categoryMap[it]?.name }
             )
         }
 
@@ -423,6 +466,23 @@ class FireflyViewModel(
                 isDueOrOverdue = rec.active && rec.nextRunEpochDay <= today
             )
         }
+
+        // Projeção de saldo no fim do mês selecionado:
+        // Patrimônio atual - Contas a pagar pendentes do mês + Recorrências futuras de entrada - Recorrências futuras de saída
+        val unpaidBillsInMonth = billDisplays
+            .filter {
+                it.bill.active &&
+                    it.status != BillStatus.PAID_THIS_CYCLE &&
+                    it.bill.nextDueEpochDay <= monthEnd
+            }
+            .sumOf { it.averageAmountCents }
+        val upcomingRecIncome = planning.recurrences
+            .filter { it.active && it.type == TransactionType.INCOME && it.nextRunEpochDay in (today + 1)..monthEnd }
+            .sumOf { it.amountCents }
+        val upcomingRecExpense = planning.recurrences
+            .filter { it.active && it.type == TransactionType.EXPENSE && it.nextRunEpochDay in (today + 1)..monthEnd }
+            .sumOf { it.amountCents }
+        val projectedMonthEndNetWorth = netWorth + upcomingRecIncome - upcomingRecExpense - unpaidBillsInMonth
 
         val tagSummaries = planning.tags.map { tag ->
             val matching = allTxDisplays.filter { it.tags.contains(tag.name) }
@@ -525,13 +585,19 @@ class FireflyViewModel(
             recurrences = recurrenceDisplays,
             tagSummaries = tagSummaries,
             pendingNotifications = syncNotif.pendingNotifications,
+            allNotifications = syncNotif.allNotifications,
+            merchantRules = syncNotif.merchantRules,
             cloudSyncStatus = syncNotif.cloudSyncStatus,
             totalAssetsCents = totalAssets,
             totalLiabilitiesCents = totalLiabilities,
             netWorthCents = netWorth,
+            projectedMonthEndNetWorthCents = projectedMonthEndNetWorth,
             monthIncomeCents = monthIncome,
             monthExpenseCents = monthExpense,
             monthNetCents = monthIncome - monthExpense,
+            previousMonthIncomeCents = prevMonthIncome,
+            previousMonthExpenseCents = prevMonthExpense,
+            monthElapsedRatio = monthElapsedRatio,
             monthlyCashFlow = cashFlowSeries,
             categorySpends = categorySpends,
             snackbarMessage = controls.snackbar
@@ -577,6 +643,10 @@ class FireflyViewModel(
 
     fun nextMonth() {
         selectedYearMonth.value = selectedYearMonth.value.plusMonths(1)
+    }
+
+    fun goToCurrentMonth() {
+        selectedYearMonth.value = BrazilianFormatters.currentYearMonth()
     }
 
     fun updateReportFilter(transform: (ReportFilterState) -> ReportFilterState) {
@@ -648,6 +718,20 @@ class FireflyViewModel(
         }
     }
 
+    fun approveAllNotifications() {
+        viewModelScope.launch {
+            val count = repository.approveAllPendingNotifications()
+            snackbarMessage.value = if (count > 0) "$count notificação(ões) confirmadas no extrato!" else "Nenhuma notificação pendente."
+        }
+    }
+
+    fun dismissAllNotifications() {
+        viewModelScope.launch {
+            val count = repository.dismissAllPendingNotifications()
+            snackbarMessage.value = if (count > 0) "$count notificação(ões) ignoradas." else "Nenhuma notificação pendente."
+        }
+    }
+
     fun markNotificationApproved(notificationId: Long) {
         viewModelScope.launch {
             repository.markCapturedNotificationApproved(notificationId)
@@ -658,6 +742,26 @@ class FireflyViewModel(
         viewModelScope.launch {
             repository.dismissCapturedNotification(notificationId)
             snackbarMessage.value = "Notificação ignorada."
+        }
+    }
+
+    fun restoreNotification(notificationId: Long) {
+        viewModelScope.launch {
+            repository.restoreCapturedNotification(notificationId)
+            snackbarMessage.value = "Notificação restaurada para a fila de revisão."
+        }
+    }
+
+    fun learnMerchantRule(description: String, categoryId: Long?, accountId: Long?) {
+        viewModelScope.launch {
+            repository.learnMerchantRule(description, categoryId, accountId)
+        }
+    }
+
+    fun deleteMerchantRule(rule: MerchantRuleEntity) {
+        viewModelScope.launch {
+            repository.deleteMerchantRule(rule)
+            snackbarMessage.value = "Regra '${rule.displayPattern}' removida."
         }
     }
 
@@ -732,14 +836,46 @@ class FireflyViewModel(
         }
     }
 
-    fun saveTransaction(transaction: TransactionEntity, installmentCount: Int = 1) {
+    fun saveTransaction(
+        transaction: TransactionEntity,
+        installmentCount: Int = 1,
+        amountIsTotal: Boolean = false
+    ) {
         viewModelScope.launch {
-            repository.saveTransaction(transaction, installmentCount)
+            repository.saveTransaction(transaction, installmentCount, amountIsTotal)
             snackbarMessage.value = when {
                 transaction.id != 0L -> "Transação atualizada."
                 installmentCount > 1 -> "$installmentCount parcelas registradas em R$."
                 else -> "${transaction.type.labelPt} registrada em R$."
             }
+        }
+    }
+
+    fun restoreTransaction(transaction: TransactionEntity) {
+        viewModelScope.launch {
+            repository.restoreTransaction(transaction)
+            snackbarMessage.value = "Lançamento restaurado."
+        }
+    }
+
+    fun payCreditCardInvoice(
+        cardAccount: AccountEntity,
+        sourceAccountId: Long,
+        invoiceYearMonth: YearMonth,
+        paidEpochDay: Long,
+        invoiceTransactionIds: List<Long>,
+        paidAmountCents: Long
+    ) {
+        viewModelScope.launch {
+            repository.payCreditCardInvoice(
+                cardAccount = cardAccount,
+                sourceAccountId = sourceAccountId,
+                invoiceYearMonth = invoiceYearMonth,
+                paidEpochDay = paidEpochDay,
+                invoiceTransactionIds = invoiceTransactionIds,
+                paidAmountCents = paidAmountCents
+            )
+            snackbarMessage.value = "Fatura ${cardAccount.name} paga com sucesso!"
         }
     }
 
@@ -754,10 +890,12 @@ class FireflyViewModel(
         }
     }
 
-    fun deleteTransaction(transaction: TransactionEntity) {
+    fun deleteTransaction(transaction: TransactionEntity, showSnackbar: Boolean = true) {
         viewModelScope.launch {
             repository.deleteTransaction(transaction)
-            snackbarMessage.value = "Transação excluída."
+            if (showSnackbar) {
+                snackbarMessage.value = "Transação excluída."
+            }
         }
     }
 
@@ -847,6 +985,35 @@ class FireflyViewModel(
             repository.deleteTag(tag)
             snackbarMessage.value = "Tag removida."
         }
+    }
+
+    suspend fun exportBackupJson(): String = repository.exportBackupJson()
+
+    fun restoreBackupJson(rawJson: String) {
+        viewModelScope.launch {
+            val result = repository.restoreBackupJson(rawJson)
+            snackbarMessage.value = result.fold(
+                onSuccess = { count -> "Backup restaurado com sucesso ($count lançamentos)!" },
+                onFailure = { err -> "Erro ao restaurar backup: ${err.localizedMessage ?: "JSON inválido"}" }
+            )
+        }
+    }
+
+    fun importStatementFile(content: String, targetAccountId: Long) {
+        viewModelScope.launch {
+            val result = repository.importStatementFile(content, targetAccountId)
+            snackbarMessage.value = result.fold(
+                onSuccess = { count ->
+                    if (count > 0) "$count lançamento(s) importados sem duplicatas!"
+                    else "Todos os lançamentos do arquivo já existiam no extrato."
+                },
+                onFailure = { err -> "Erro na importação: ${err.localizedMessage ?: "arquivo inválido"}" }
+            )
+        }
+    }
+
+    companion object {
+        const val OFFLINE_USER_ID = "offline_local"
     }
 
     class Factory(

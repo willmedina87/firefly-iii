@@ -41,6 +41,7 @@ import com.example.util.BrazilianFormatters
 @Composable
 fun BudgetEditorDialog(
     initial: BudgetEntity?,
+    categories: List<CategoryEntity> = emptyList(),
     onSave: (BudgetEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -48,6 +49,7 @@ fun BudgetEditorDialog(
     var limitText by remember {
         mutableStateOf(initial?.let { BrazilianFormatters.centsToInputText(it.monthlyLimitCents) } ?: "")
     }
+    var selectedCategoryId by remember { mutableStateOf(initial?.categoryId) }
     var colorHex by remember { mutableStateOf(initial?.colorHex ?: PresetColorPalette.first()) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -55,7 +57,10 @@ fun BudgetEditorDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Novo Orçamento Mensal" else "Editar Orçamento") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; error = null },
@@ -80,6 +85,26 @@ fun BudgetEditorDialog(
                         .fillMaxWidth()
                         .testTag("budget_limit_input")
                 )
+                if (categories.isNotEmpty()) {
+                    CategoryDropdownField(
+                        categories = categories,
+                        selectedCategoryId = selectedCategoryId,
+                        onSelect = { catId ->
+                            selectedCategoryId = catId
+                            if (name.isBlank() && catId != null) {
+                                categories.find { it.id == catId }?.let {
+                                    name = it.name
+                                    colorHex = it.colorHex
+                                }
+                            }
+                        }
+                    )
+                    Text(
+                        text = "Vincular a uma categoria contabiliza automaticamente todas as despesas dela (inclusive notificações bancárias).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text("Cor", style = MaterialTheme.typography.labelMedium)
                 ColorPickerRow(selectedColorHex = colorHex, onColorSelected = { colorHex = it })
                 error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ExpenseCoral) }
@@ -98,7 +123,8 @@ fun BudgetEditorDialog(
                                 name = name.trim(),
                                 monthlyLimitCents = cents,
                                 colorHex = colorHex,
-                                active = true
+                                active = true,
+                                categoryId = selectedCategoryId
                             )
                         )
                     }

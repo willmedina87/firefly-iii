@@ -54,12 +54,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.data.local.AppSettingsState
+import com.example.data.local.ThemeMode
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.AccountWithBalance
 import com.example.data.model.CapturedNotificationEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategoryWithSubcategories
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.RecurrenceDisplay
 import com.example.data.model.RecurrenceEntity
 import com.example.data.model.SubcategoryEntity
@@ -77,6 +80,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.IconRegistry
 import com.example.ui.components.NotificationCapturePanel
 import com.example.ui.components.RecurrenceEditorDialog
+import com.example.ui.components.SettingsPanel
 import com.example.ui.components.SubcategoryEditorDialog
 import com.example.ui.components.TagEditorDialog
 import com.example.ui.theme.ExpenseCoral
@@ -87,9 +91,13 @@ import com.example.util.BrazilianFormatters
 @Composable
 fun MoreScreen(
     uiState: FireflyUiState,
+    appSettings: AppSettingsState = AppSettingsState(),
+    isOfflineMode: Boolean = false,
     initialTab: Int = 0,
+    tabSelectionNonce: Int = 0,
     onSaveAccount: (AccountEntity) -> Unit,
     onDeleteAccount: (AccountEntity) -> Unit,
+    onInspectAccount: (AccountWithBalance) -> Unit = {},
     onOpenAccountTransactions: (Long) -> Unit,
     onSaveCategory: (CategoryEntity) -> Unit,
     onDeleteCategory: (CategoryEntity) -> Unit,
@@ -103,20 +111,33 @@ fun MoreScreen(
     onDeleteTag: (TagEntity) -> Unit,
     onOpenTagTransactions: (String) -> Unit,
     onApproveNotification: (CapturedNotificationEntity) -> Unit,
+    onApproveAllNotifications: () -> Unit = {},
+    onDismissAllNotifications: () -> Unit = {},
     onEditNotificationBeforeApprove: (CapturedNotificationEntity) -> Unit,
     onDismissNotification: (Long) -> Unit,
+    onRestoreNotification: (Long) -> Unit = {},
+    onDeleteMerchantRule: (MerchantRuleEntity) -> Unit = {},
     onSimulateNotification: (String, String, String) -> Unit,
     onJoinByInviteCode: (String) -> Unit,
     onRegenerateInviteCode: () -> Unit,
     onLeaveSharedLedger: () -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
+    onToggleHideAmounts: (Boolean) -> Unit = {},
+    onToggleBiometricLock: (Boolean) -> Unit = {},
+    onToggleBillReminders: (Boolean) -> Unit = {},
+    onExportCsv: () -> Unit = {},
+    onExportJsonBackup: () -> Unit = {},
+    onRestoreJsonBackup: () -> Unit = {},
+    onImportStatement: (Long) -> Unit = {},
+    onConnectGoogleAccount: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
+    var selectedTab by remember(initialTab, tabSelectionNonce) { mutableIntStateOf(initialTab) }
     val pendingCount = uiState.pendingNotifications.size
     val notifTabLabel = if (pendingCount > 0) "Notificações ($pendingCount)" else "Notificações"
-    val tabs = listOf("Contas", "Categorias", "Recorr.", "Tags", notifTabLabel, "Sincronizar")
+    val tabs = listOf("Contas", "Categorias", "Recorr.", "Tags", notifTabLabel, "Sincronizar", "Ajustes")
 
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var showAccountDialog by remember { mutableStateOf(false) }
@@ -180,7 +201,7 @@ fun MoreScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Contas e Cartões", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Configure limite, fechamento, vencimento e ícones Nubank/Inter",
+                                text = "Configure limite, fechamento, vencimento e pague faturas",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -202,7 +223,13 @@ fun MoreScreen(
                 items(uiState.accounts, key = { it.account.id }) { item ->
                     AccountManageCard(
                         item = item,
-                        onOpenLedger = { onOpenAccountTransactions(item.account.id) },
+                        onOpenLedger = {
+                            if (item.account.type == AccountType.CREDIT_CARD) {
+                                onInspectAccount(item)
+                            } else {
+                                onOpenAccountTransactions(item.account.id)
+                            }
+                        },
                         onEdit = {
                             editingAccount = item.account
                             showAccountDialog = true
@@ -362,11 +389,17 @@ fun MoreScreen(
                 item {
                     NotificationCapturePanel(
                         pendingNotifications = uiState.pendingNotifications,
+                        allNotifications = uiState.allNotifications,
+                        merchantRules = uiState.merchantRules,
                         accounts = uiState.rawAccounts,
                         categories = uiState.categories,
                         onApprove = onApproveNotification,
+                        onApproveAll = onApproveAllNotifications,
+                        onDismissAll = onDismissAllNotifications,
                         onEditBeforeApprove = onEditNotificationBeforeApprove,
                         onDismiss = onDismissNotification,
+                        onRestore = onRestoreNotification,
+                        onDeleteRule = onDeleteMerchantRule,
                         onSimulate = onSimulateNotification
                     )
                 }
@@ -382,6 +415,26 @@ fun MoreScreen(
                         onLeaveSharedLedger = onLeaveSharedLedger,
                         onShowMessage = onShowMessage,
                         onSignOut = onSignOut
+                    )
+                }
+            }
+
+            // AJUSTES (TEMA, PRIVACIDADE, BIOMETRIA, BACKUP & IMPORTAÇÃO)
+            6 -> {
+                item {
+                    SettingsPanel(
+                        settings = appSettings,
+                        accounts = uiState.rawAccounts,
+                        isOfflineMode = isOfflineMode,
+                        onSelectThemeMode = onSelectThemeMode,
+                        onToggleHideAmounts = onToggleHideAmounts,
+                        onToggleBiometricLock = onToggleBiometricLock,
+                        onToggleBillReminders = onToggleBillReminders,
+                        onExportCsv = onExportCsv,
+                        onExportJsonBackup = onExportJsonBackup,
+                        onRestoreJsonBackup = onRestoreJsonBackup,
+                        onImportStatement = onImportStatement,
+                        onConnectGoogleAccount = onConnectGoogleAccount
                     )
                 }
             }

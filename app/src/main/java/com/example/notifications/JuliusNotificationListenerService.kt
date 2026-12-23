@@ -46,6 +46,7 @@ class JuliusNotificationListenerService : NotificationListenerService() {
                 val db = FireflyDatabase.getInstance(applicationContext)
                 val accounts = db.accountDao().getAllOnce()
                 val categories = db.categoryDao().getAllOnce()
+                val learnedRules = db.merchantRuleDao().getAllOnce()
                 val preferredAccId = prefs.getDefaultAccountId(source.key)
 
                 val captured = BrazilianNotificationParser.buildCapturedEntity(
@@ -55,7 +56,8 @@ class JuliusNotificationListenerService : NotificationListenerService() {
                     rawBody = body,
                     accounts = accounts,
                     categories = categories,
-                    preferredAccountId = preferredAccId
+                    preferredAccountId = preferredAccId,
+                    learnedRules = learnedRules
                 ) ?: return@launch
 
                 val fiveMinutesAgo = System.currentTimeMillis() - 5 * 60 * 1000L

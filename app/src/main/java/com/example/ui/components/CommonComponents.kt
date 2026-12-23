@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Bolt
@@ -39,7 +40,6 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -74,16 +74,10 @@ import com.example.data.model.CardBrand
 import com.example.data.model.TransactionDisplay
 import com.example.data.model.TransactionType
 import com.example.ui.theme.ExpenseCoral
-import com.example.ui.theme.ExpenseCoralSoft
-import com.example.ui.theme.FireflyAmber
-import com.example.ui.theme.FireflyAmberContainer
-import com.example.ui.theme.IncomeGreen
-import com.example.ui.theme.IncomeGreenSoft
 import com.example.ui.theme.JetBrainsMonoFamily
-import com.example.ui.theme.OnFireflyAmberContainer
+import com.example.ui.theme.LocalHideAmounts
+import com.example.ui.theme.LocalJuliusColors
 import com.example.ui.theme.PresetColorPalette
-import com.example.ui.theme.TransferBlue
-import com.example.ui.theme.TransferBlueSoft
 import com.example.util.BrazilianFormatters
 import java.time.YearMonth
 
@@ -109,7 +103,7 @@ object IconRegistry {
         "shopping_bag" -> Icons.Filled.ShoppingBag
         "work" -> Icons.Filled.Work
         "bolt" -> Icons.Filled.Bolt
-        "trending_up" -> Icons.Filled.TrendingUp
+        "trending_up" -> Icons.AutoMirrored.Filled.TrendingUp
         "transfer" -> Icons.Filled.SwapHoriz
         "account_balance" -> Icons.Filled.AccountBalance
         else -> Icons.Filled.Category
@@ -122,8 +116,8 @@ fun AccountBrandBadge(
     size: Dp = 40.dp,
     modifier: Modifier = Modifier
 ) {
-    when (account.cardBrand) {
-        CardBrand.NUBANK -> {
+    when {
+        account.cardBrand == CardBrand.NUBANK -> {
             Image(
                 painter = painterResource(id = R.drawable.ic_card_nubank),
                 contentDescription = "Cartão Nubank",
@@ -133,7 +127,7 @@ fun AccountBrandBadge(
                 contentScale = ContentScale.Fit
             )
         }
-        CardBrand.INTER -> {
+        account.cardBrand == CardBrand.INTER -> {
             Image(
                 painter = painterResource(id = R.drawable.ic_card_inter),
                 contentDescription = "Cartão Inter",
@@ -143,13 +137,31 @@ fun AccountBrandBadge(
                 contentScale = ContentScale.Fit
             )
         }
+        account.cardBrand != CardBrand.NONE && account.cardBrand != CardBrand.GENERIC -> {
+            val brandColor = Color(account.cardBrand.brandColorHex)
+            Box(
+                modifier = modifier
+                    .size(size)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(brandColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = account.cardBrand.shortBadge.ifBlank { account.name.take(2).uppercase() },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1
+                )
+            }
+        }
         else -> {
             val accent = Color(account.colorHex)
             Box(
                 modifier = modifier
                     .size(size)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.14f)),
+                    .background(accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -183,11 +195,11 @@ fun CardBrandIconPreview(
                 .size(size)
                 .clip(RoundedCornerShape(8.dp))
         )
-        else -> Box(
+        CardBrand.NONE, CardBrand.GENERIC -> Box(
             modifier = Modifier
                 .size(size)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(brand.brandColorHex).copy(alpha = 0.15f)),
+                .background(Color(brand.brandColorHex).copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -197,6 +209,30 @@ fun CardBrandIconPreview(
                 modifier = Modifier.size(size * 0.6f)
             )
         }
+        else -> Box(
+            modifier = Modifier
+                .size(size)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(brand.brandColorHex)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = brand.shortBadge,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun formatBrlRespectingPrivacy(cents: Long, showPlusSign: Boolean = false): String {
+    return if (LocalHideAmounts.current) {
+        "R$ •••••"
+    } else {
+        BrazilianFormatters.formatBrl(cents, showPlusSign = showPlusSign)
     }
 }
 
@@ -209,8 +245,9 @@ fun BrlAmountText(
     style: TextStyle = MaterialTheme.typography.titleMedium,
     fontWeight: FontWeight = FontWeight.Bold
 ) {
+    val hideAmounts = LocalHideAmounts.current
     Text(
-        text = BrazilianFormatters.formatBrl(cents, showPlusSign = showPlusSign),
+        text = if (hideAmounts) "R$ •••••" else BrazilianFormatters.formatBrl(cents, showPlusSign = showPlusSign),
         modifier = modifier,
         color = color,
         style = style.copy(
@@ -227,8 +264,10 @@ fun MonthSelectorBar(
     yearMonth: YearMonth,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onGoToCurrentMonth: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val isCurrentMonth = yearMonth == BrazilianFormatters.currentYearMonth()
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -253,12 +292,35 @@ fun MonthSelectorBar(
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
-            Text(
-                text = BrazilianFormatters.formatMonthYearBr(yearMonth),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag("month_selector_label")
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = BrazilianFormatters.formatMonthYearBr(yearMonth),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("month_selector_label")
+                )
+                if (!isCurrentMonth && onGoToCurrentMonth != null) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(onClick = onGoToCurrentMonth)
+                            .testTag("month_today_button")
+                    ) {
+                        Text(
+                            text = "Hoje",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
             IconButton(
                 onClick = onNext,
                 modifier = Modifier.testTag("month_next_button")
@@ -315,10 +377,11 @@ fun TransactionRowItem(
 ) {
     val tx = item.transaction
     val today = BrazilianFormatters.currentEpochDay()
+    val colors = LocalJuliusColors.current
     val (accentColor, badgeBg, signedCents, showPlus) = when (tx.type) {
-        TransactionType.INCOME -> Quad(IncomeGreen, IncomeGreenSoft, tx.amountCents, true)
-        TransactionType.EXPENSE -> Quad(ExpenseCoral, ExpenseCoralSoft, -tx.amountCents, false)
-        TransactionType.TRANSFER -> Quad(TransferBlue, TransferBlueSoft, tx.amountCents, false)
+        TransactionType.INCOME -> Quad(colors.income, colors.incomeSoft, tx.amountCents, true)
+        TransactionType.EXPENSE -> Quad(colors.expense, colors.expenseSoft, -tx.amountCents, false)
+        TransactionType.TRANSFER -> Quad(colors.transfer, colors.transferSoft, tx.amountCents, false)
     }
 
     val iconTint = item.categoryColorHex?.let { Color(it) } ?: accentColor
@@ -330,9 +393,9 @@ fun TransactionRowItem(
 
     val isOverduePending = !tx.isSettled && tx.dueEpochDay < today
     val statusDotColor = when {
-        tx.isSettled -> IncomeGreen
-        isOverduePending -> ExpenseCoral
-        else -> FireflyAmber
+        tx.isSettled -> colors.income
+        isOverduePending -> colors.expense
+        else -> colors.warning
     }
     val statusLabel = when {
         tx.isSettled -> "Efetivada"
@@ -340,14 +403,14 @@ fun TransactionRowItem(
         else -> "Pendente"
     }
     val statusBg = when {
-        tx.isSettled -> IncomeGreenSoft
-        isOverduePending -> ExpenseCoralSoft
-        else -> FireflyAmberContainer
+        tx.isSettled -> colors.incomeSoft
+        isOverduePending -> colors.expenseSoft
+        else -> colors.warningContainer
     }
     val statusFg = when {
-        tx.isSettled -> IncomeGreen
-        isOverduePending -> ExpenseCoral
-        else -> OnFireflyAmberContainer
+        tx.isSettled -> colors.income
+        isOverduePending -> colors.expense
+        else -> colors.onWarningContainer
     }
 
     Surface(
@@ -366,7 +429,7 @@ fun TransactionRowItem(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (item.sourceCardBrand == CardBrand.NUBANK || item.sourceCardBrand == CardBrand.INTER) {
+            if (item.sourceCardBrand != CardBrand.NONE && item.sourceCardBrand != CardBrand.GENERIC) {
                 CardBrandIconPreview(brand = item.sourceCardBrand, size = 44.dp)
             } else {
                 Box(

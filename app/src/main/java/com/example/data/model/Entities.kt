@@ -42,7 +42,8 @@ data class BudgetEntity(
     val name: String,
     val monthlyLimitCents: Long,
     val colorHex: Long = 0xFF0B6E53,
-    val active: Boolean = true
+    val active: Boolean = true,
+    val categoryId: Long? = null
 )
 
 @Entity(tableName = "transactions")
@@ -149,4 +150,15 @@ data class CapturedNotificationEntity(
     val dedupHash: String,
     val receivedAtMillis: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "merchant_rules")
+data class MerchantRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val normalizedPattern: String,
+    val displayPattern: String,
+    val categoryId: Long? = null,
+    val accountId: Long? = null,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 

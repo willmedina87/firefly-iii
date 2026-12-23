@@ -10,11 +10,21 @@ enum class AccountType(val labelPt: String, val isLiability: Boolean) {
     INVESTMENT("Investimentos", false)
 }
 
-enum class CardBrand(val labelPt: String, val brandColorHex: Long) {
-    NONE("Padrão", 0xFF0B6E53),
-    NUBANK("Nubank", 0xFF820AD1),
-    INTER("Inter", 0xFFFF7A00),
-    GENERIC("Outro Cartão", 0xFF475569)
+enum class CardBrand(val labelPt: String, val brandColorHex: Long, val shortBadge: String = "") {
+    NONE("Padrão", 0xFF0B6E53, ""),
+    NUBANK("Nubank", 0xFF820AD1, "Nu"),
+    INTER("Inter", 0xFFFF7A00, "In"),
+    ITAU("Itaú", 0xFFEC7000, "It"),
+    BRADESCO("Bradesco", 0xFFCC092F, "Br"),
+    SANTANDER("Santander", 0xFFEC0000, "St"),
+    C6("C6 Bank", 0xFF1F2937, "C6"),
+    BB("Banco do Brasil", 0xFF0038A8, "BB"),
+    CAIXA("Caixa", 0xFF005CA9, "Cx"),
+    MERCADO_PAGO("Mercado Pago", 0xFF009EE3, "MP"),
+    BTG("BTG Pactual", 0xFF0A1F44, "BTG"),
+    XP("XP", 0xFF18181B, "XP"),
+    PICPAY("PicPay", 0xFF21C25E, "PP"),
+    GENERIC("Outro Cartão", 0xFF475569, "CC")
 }
 
 enum class TransactionType(val labelPt: String) {

@@ -29,8 +29,11 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,7 +57,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.AccountWithBalance
 import com.example.data.model.BillDisplay
@@ -71,16 +73,13 @@ import com.example.ui.components.MonthSelectorBar
 import com.example.ui.components.PendingNotificationsBanner
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TransactionRowItem
+import com.example.ui.components.formatBrlRespectingPrivacy
 import com.example.ui.theme.EmeraldBright
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.ExpenseCoral
-import com.example.ui.theme.FireflyAmber
-import com.example.ui.theme.FireflyAmberContainer
 import com.example.ui.theme.FireflyAmberLight
-import com.example.ui.theme.IncomeGreen
-import com.example.ui.theme.OnFireflyAmberContainer
-import com.example.ui.theme.TransferBlue
+import com.example.ui.theme.LocalHideAmounts
+import com.example.ui.theme.LocalJuliusColors
 import com.example.util.BrazilianFormatters
 
 @Composable
@@ -88,10 +87,12 @@ fun DashboardScreen(
     uiState: FireflyUiState,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onGoToCurrentMonth: () -> Unit,
+    onToggleHideAmounts: () -> Unit,
     onQuickNewTransaction: (TransactionType) -> Unit,
     onEditTransaction: (TransactionDisplay) -> Unit,
     onToggleSettled: (TransactionEntity) -> Unit,
-    onEditAccount: (AccountEntity) -> Unit,
+    onInspectAccount: (AccountWithBalance) -> Unit,
     onOpenTransactions: () -> Unit,
     onOpenPlanning: () -> Unit,
     onOpenAccounts: () -> Unit,
@@ -100,6 +101,8 @@ fun DashboardScreen(
     onQuickPayBill: (BillDisplay) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalJuliusColors.current
+    val hideAmounts = LocalHideAmounts.current
     val urgentBills = uiState.bills.filter {
         it.bill.active && (it.status == BillStatus.OVERDUE || it.status == BillStatus.DUE_SOON)
     }
@@ -118,7 +121,10 @@ fun DashboardScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Image(
                         painter = painterResource(id = R.drawable.julius_savings_icon_1797959727486),
                         contentDescription = stringResource(R.string.cd_app_logo),
@@ -145,28 +151,45 @@ fun DashboardScreen(
                         Text(
                             text = syncSubtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onOpenSync)
-                        .testTag("dashboard_sync_badge")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = if (uiState.cloudSyncStatus.isSharedWithPartner) {
-                            "${uiState.cloudSyncStatus.memberUids.size} sincronizados"
-                        } else {
-                            "Sincronizar"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    IconButton(
+                        onClick = onToggleHideAmounts,
+                        modifier = Modifier.testTag("privacy_mode_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (hideAmounts) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (hideAmounts) "Mostrar valores" else "Ocultar valores",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onOpenSync)
+                            .testTag("dashboard_sync_badge")
+                    ) {
+                        Text(
+                            text = if (uiState.cloudSyncStatus.isSharedWithPartner) {
+                                "${uiState.cloudSyncStatus.memberUids.size} sync"
+                            } else {
+                                "Sincronizar"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }
@@ -185,7 +208,8 @@ fun DashboardScreen(
             MonthSelectorBar(
                 yearMonth = uiState.selectedYearMonth,
                 onPrevious = onPreviousMonth,
-                onNext = onNextMonth
+                onNext = onNextMonth,
+                onGoToCurrentMonth = onGoToCurrentMonth
             )
         }
 
@@ -193,6 +217,7 @@ fun DashboardScreen(
         item {
             NetWorthHeroCard(
                 netWorthCents = uiState.netWorthCents,
+                projectedMonthEndCents = uiState.projectedMonthEndNetWorthCents,
                 monthIncomeCents = uiState.monthIncomeCents,
                 monthExpenseCents = uiState.monthExpenseCents,
                 monthNetCents = uiState.monthNetCents
@@ -208,7 +233,7 @@ fun DashboardScreen(
                 QuickActionTile(
                     label = "Despesa",
                     icon = Icons.Filled.ArrowDownward,
-                    tint = ExpenseCoral,
+                    tint = colors.expense,
                     onClick = { onQuickNewTransaction(TransactionType.EXPENSE) },
                     modifier = Modifier
                         .weight(1f)
@@ -217,7 +242,7 @@ fun DashboardScreen(
                 QuickActionTile(
                     label = "Receita",
                     icon = Icons.Filled.ArrowUpward,
-                    tint = IncomeGreen,
+                    tint = colors.income,
                     onClick = { onQuickNewTransaction(TransactionType.INCOME) },
                     modifier = Modifier
                         .weight(1f)
@@ -226,7 +251,7 @@ fun DashboardScreen(
                 QuickActionTile(
                     label = "Transferir",
                     icon = Icons.Filled.SwapHoriz,
-                    tint = TransferBlue,
+                    tint = colors.transfer,
                     onClick = { onQuickNewTransaction(TransactionType.TRANSFER) },
                     modifier = Modifier
                         .weight(1f)
@@ -235,7 +260,7 @@ fun DashboardScreen(
                 QuickActionTile(
                     label = "Contas",
                     icon = Icons.Filled.Tune,
-                    tint = EmeraldPrimary,
+                    tint = MaterialTheme.colorScheme.primary,
                     onClick = onOpenAccounts,
                     modifier = Modifier
                         .weight(1f)
@@ -258,7 +283,7 @@ fun DashboardScreen(
                     items(uiState.accounts, key = { it.account.id }) { item ->
                         AccountMiniCard(
                             item = item,
-                            onClick = { onEditAccount(item.account) }
+                            onClick = { onInspectAccount(item) }
                         )
                     }
                 }
@@ -271,8 +296,8 @@ fun DashboardScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    color = FireflyAmberContainer,
-                    border = BorderStroke(1.dp, FireflyAmber.copy(alpha = 0.35f))
+                    color = colors.warningContainer,
+                    border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.35f))
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -282,14 +307,14 @@ fun DashboardScreen(
                             Icon(
                                 imageVector = Icons.Filled.NotificationsActive,
                                 contentDescription = null,
-                                tint = FireflyAmber,
+                                tint = colors.warning,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Contas a pagar próximas",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = OnFireflyAmberContainer
+                                color = colors.onWarningContainer
                             )
                         }
                         urgentBills.take(2).forEach { billDisplay ->
@@ -303,12 +328,12 @@ fun DashboardScreen(
                                         text = billDisplay.bill.name,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = OnFireflyAmberContainer
+                                        color = colors.onWarningContainer
                                     )
                                     Text(
-                                        text = "${billDisplay.status.labelPt} • Venc. ${BrazilianFormatters.formatDateBr(billDisplay.bill.nextDueEpochDay)} • ${BrazilianFormatters.formatBrl(billDisplay.averageAmountCents)}",
+                                        text = "${billDisplay.status.labelPt} • Venc. ${BrazilianFormatters.formatDateBr(billDisplay.bill.nextDueEpochDay)} • ${formatBrlRespectingPrivacy(billDisplay.averageAmountCents)}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = OnFireflyAmberContainer.copy(alpha = 0.85f)
+                                        color = colors.onWarningContainer.copy(alpha = 0.85f)
                                     )
                                 }
                                 FilledTonalButton(
@@ -370,7 +395,7 @@ fun DashboardScreen(
                             Icon(
                                 imageVector = Icons.Filled.Savings,
                                 contentDescription = null,
-                                tint = EmeraldPrimary,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -381,14 +406,14 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = "Meta total: ${BrazilianFormatters.formatBrl(totalTarget)}",
+                                text = "Meta total: ${formatBrlRespectingPrivacy(totalTarget)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         BrlAmountText(
                             cents = totalSaved,
-                            color = EmeraldPrimary,
+                            color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -412,7 +437,7 @@ fun DashboardScreen(
                         Icon(
                             imageVector = Icons.Filled.EventRepeat,
                             contentDescription = null,
-                            tint = EmeraldPrimary,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -459,6 +484,7 @@ fun DashboardScreen(
 @Composable
 private fun NetWorthHeroCard(
     netWorthCents: Long,
+    projectedMonthEndCents: Long,
     monthIncomeCents: Long,
     monthExpenseCents: Long,
     monthNetCents: Long
@@ -473,7 +499,6 @@ private fun NetWorthHeroCard(
                 )
             )
             .drawBehind {
-                // Warm Firefly ambient glow in upper right
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(FireflyAmberLight.copy(alpha = 0.28f), Color.Transparent),
@@ -496,7 +521,7 @@ private fun NetWorthHeroCard(
             .padding(20.dp)
             .testTag("dashboard_net_worth_card")
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -512,7 +537,7 @@ private fun NetWorthHeroCard(
                     color = Color.White.copy(alpha = 0.16f)
                 ) {
                     Text(
-                        text = "Balanço: ${BrazilianFormatters.formatBrl(monthNetCents, showPlusSign = true)}",
+                        text = "Balanço: ${formatBrlRespectingPrivacy(monthNetCents, showPlusSign = true)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -520,12 +545,21 @@ private fun NetWorthHeroCard(
                 }
             }
 
-            BrlAmountText(
-                cents = netWorthCents,
-                color = Color.White,
-                style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp),
-                fontWeight = FontWeight.Bold
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                BrlAmountText(
+                    cents = netWorthCents,
+                    color = Color.White,
+                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp),
+                    fontWeight = FontWeight.Bold
+                )
+                if (projectedMonthEndCents != netWorthCents) {
+                    Text(
+                        text = "Previsto fim do mês: ${formatBrlRespectingPrivacy(projectedMonthEndCents)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.78f)
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -613,7 +647,7 @@ private fun QuickActionTile(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(tint.copy(alpha = 0.12f)),
+                    .background(tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -639,6 +673,7 @@ private fun AccountMiniCard(
     item: AccountWithBalance,
     onClick: () -> Unit
 ) {
+    val colors = LocalJuliusColors.current
     val acc = item.account
     val isCard = acc.type == AccountType.CREDIT_CARD
     val accent = Color(acc.colorHex)
@@ -688,12 +723,12 @@ private fun AccountMiniCard(
                 if (isCard) {
                     BrlAmountText(
                         cents = item.currentInvoiceCents,
-                        color = if (item.currentInvoiceCents > 0L) ExpenseCoral else MaterialTheme.colorScheme.onSurface,
+                        color = if (item.currentInvoiceCents > 0L) colors.expense else MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleMedium
                     )
                     if (acc.creditLimitCents > 0L) {
                         Text(
-                            text = "Disp.: ${BrazilianFormatters.formatBrl(item.availableCreditCents)}",
+                            text = "Disp.: ${formatBrlRespectingPrivacy(item.availableCreditCents)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -706,7 +741,7 @@ private fun AccountMiniCard(
                                 .padding(top = 4.dp)
                                 .height(5.dp)
                                 .clip(RoundedCornerShape(999.dp)),
-                            color = if (usageRatio >= 0.85f) ExpenseCoral else accent,
+                            color = if (usageRatio >= 0.85f) colors.expense else accent,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             strokeCap = StrokeCap.Round
                         )
@@ -714,7 +749,7 @@ private fun AccountMiniCard(
                 } else {
                     BrlAmountText(
                         cents = item.currentBalanceCents,
-                        color = if (item.currentBalanceCents < 0) ExpenseCoral else MaterialTheme.colorScheme.onSurface,
+                        color = if (item.currentBalanceCents < 0) colors.expense else MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
@@ -728,10 +763,11 @@ private fun DashboardBudgetStrip(
     bp: BudgetProgress,
     onClick: () -> Unit
 ) {
+    val colors = LocalJuliusColors.current
     val barColor = when {
-        bp.ratio >= 1f -> ExpenseCoral
-        bp.ratio >= 0.75f -> FireflyAmber
-        else -> EmeraldPrimary
+        bp.ratio >= 1f -> colors.expense
+        bp.ratio >= 0.75f -> colors.warning
+        else -> MaterialTheme.colorScheme.primary
     }
     Surface(
         modifier = Modifier
@@ -756,7 +792,7 @@ private fun DashboardBudgetStrip(
                     style = MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    text = "${BrazilianFormatters.formatBrl(bp.spentCents)} / ${BrazilianFormatters.formatBrl(bp.budget.monthlyLimitCents)}",
+                    text = "${formatBrlRespectingPrivacy(bp.spentCents)} / ${formatBrlRespectingPrivacy(bp.budget.monthlyLimitCents)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

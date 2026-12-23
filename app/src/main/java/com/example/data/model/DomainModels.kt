@@ -56,7 +56,8 @@ data class BudgetProgress(
     val spentCents: Long,
     val remainingCents: Long,
     val ratio: Float,
-    val dailySuggestedCents: Long
+    val dailySuggestedCents: Long,
+    val linkedCategoryName: String? = null
 )
 
 data class PiggyBankDisplay(

@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +61,7 @@ import com.example.ui.theme.FireflyAmber
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
+    onContinueOffline: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -240,6 +242,18 @@ fun AuthScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                }
+
+                TextButton(
+                    onClick = onContinueOffline,
+                    enabled = !isLoading,
+                    modifier = Modifier.testTag("continue_offline_button")
+                ) {
+                    Text(
+                        text = "Continuar apenas offline neste aparelho",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }

@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,20 +19,34 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +54,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.SettlementFilter
 import com.example.data.model.TransactionDisplay
@@ -50,53 +71,68 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MonthSelectorBar
 import com.example.ui.components.PendingNotificationsBanner
 import com.example.ui.components.TransactionRowItem
-import com.example.ui.theme.ExpenseCoral
-import com.example.ui.theme.IncomeGreen
+import com.example.ui.theme.LocalJuliusColors
 import com.example.util.BrazilianFormatters
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TransactionsScreen(
     uiState: FireflyUiState,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onGoToCurrentMonth: () -> Unit,
     onUpdateFilter: ((TransactionFilterState) -> TransactionFilterState) -> Unit,
     onClearFilters: () -> Unit,
     onEditTransaction: (TransactionDisplay) -> Unit,
     onToggleSettled: (TransactionEntity) -> Unit,
+    onSwipeDeleteTransaction: (TransactionEntity) -> Unit,
     onNewTransaction: (TransactionType) -> Unit,
     onOpenPdfExport: () -> Unit,
+    onExportCsv: () -> Unit,
     onOpenNotifications: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalJuliusColors.current
     val filter = uiState.filter
     val items = uiState.filteredTransactions
-    val filteredIncome = items.filter { it.transaction.type == TransactionType.INCOME }
-        .sumOf { it.transaction.amountCents }
-    val filteredExpense = items.filter { it.transaction.type == TransactionType.EXPENSE }
-        .sumOf { it.transaction.amountCents }
-
-    var startDateText by remember(filter.startEpochDay) {
-        mutableStateOf(filter.startEpochDay?.let { BrazilianFormatters.formatDateBr(it) } ?: "")
+    val filteredIncome = remember(items) {
+        items.filter { it.transaction.type == TransactionType.INCOME }.sumOf { it.transaction.amountCents }
     }
-    var endDateText by remember(filter.endEpochDay) {
-        mutableStateOf(filter.endEpochDay?.let { BrazilianFormatters.formatDateBr(it) } ?: "")
+    val filteredExpense = remember(items) {
+        items.filter { it.transaction.type == TransactionType.EXPENSE }.sumOf { it.transaction.amountCents }
+    }
+
+    var showFiltersSheet by remember { mutableStateOf(false) }
+
+    val advancedFilterCount = remember(filter) {
+        listOfNotNull(
+            filter.accountId,
+            filter.categoryId,
+            filter.tag,
+            filter.settlementFilter.takeIf { it != SettlementFilter.ALL },
+            if (!filter.onlySelectedMonth) true else null
+        ).size
     }
 
     val hasActiveFilters = filter.query.isNotBlank() ||
         filter.type != null ||
-        filter.accountId != null ||
-        filter.categoryId != null ||
-        filter.tag != null ||
-        filter.settlementFilter != SettlementFilter.ALL ||
-        filter.startEpochDay != null ||
-        filter.endEpochDay != null
+        advancedFilterCount > 0
+
+    // Agrupamento cronológico por dia (data efetiva: vencimento no cartão, lançamento nas demais contas)
+    val groupedByDay = remember(items) {
+        items.groupBy { txDisp ->
+            if (txDisp.isCreditCard) txDisp.transaction.dueEpochDay else txDisp.transaction.epochDay
+        }.entries.sortedByDescending { it.key }
+    }
+
+    val todayEpochDay = remember { BrazilianFormatters.currentEpochDay() }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag("transactions_screen"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             Row(
@@ -111,15 +147,25 @@ fun TransactionsScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${items.size} lançamento(s) exibido(s)",
+                        text = "${items.size} lançamento(s) • Deslize para efetivar ou excluir",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        onClick = onExportCsv,
+                        modifier = Modifier.testTag("transactions_export_csv_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.TableChart,
+                            contentDescription = "Exportar CSV",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     FilledTonalButton(
                         onClick = onOpenPdfExport,
                         modifier = Modifier.testTag("transactions_export_pdf_button")
@@ -145,79 +191,14 @@ fun TransactionsScreen(
             }
         }
 
-        // Period mode toggle
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = filter.onlySelectedMonth,
-                    onClick = {
-                        onUpdateFilter { it.copy(onlySelectedMonth = true, startEpochDay = null, endEpochDay = null) }
-                    },
-                    label = { Text("Por mês") },
-                    modifier = Modifier.testTag("filter_period_month")
-                )
-                FilterChip(
-                    selected = !filter.onlySelectedMonth,
-                    onClick = {
-                        onUpdateFilter { it.copy(onlySelectedMonth = false) }
-                    },
-                    label = { Text("Período personalizado") },
-                    modifier = Modifier.testTag("toggle_all_period_chip")
-                )
-            }
-        }
-
         if (filter.onlySelectedMonth) {
             item {
                 MonthSelectorBar(
                     yearMonth = uiState.selectedYearMonth,
                     onPrevious = onPreviousMonth,
-                    onNext = onNextMonth
+                    onNext = onNextMonth,
+                    onGoToCurrentMonth = onGoToCurrentMonth
                 )
-            }
-        } else {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    BrDateField(
-                        value = startDateText,
-                        onValueChange = { input ->
-                            startDateText = input
-                            val parsed = if (input.isBlank()) null else BrazilianFormatters.parseDateBrToEpochDay(input)
-                            if (input.isBlank() || parsed != null) {
-                                onUpdateFilter { it.copy(startEpochDay = parsed) }
-                            }
-                        },
-                        label = "De",
-                        placeholder = "01/01/2027",
-                        allowEmpty = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("transactions_start_date_input")
-                    )
-                    BrDateField(
-                        value = endDateText,
-                        onValueChange = { input ->
-                            endDateText = input
-                            val parsed = if (input.isBlank()) null else BrazilianFormatters.parseDateBrToEpochDay(input)
-                            if (input.isBlank() || parsed != null) {
-                                onUpdateFilter { it.copy(endEpochDay = parsed) }
-                            }
-                        },
-                        label = "Até",
-                        placeholder = "31/01/2027",
-                        allowEmpty = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("transactions_end_date_input")
-                    )
-                }
             }
         }
 
@@ -253,9 +234,29 @@ fun TransactionsScreen(
             )
         }
 
-        // Type Filter Chips
+        // Single Clean Row: Advanced Filters trigger + Transaction Type chips
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item {
+                    FilterChip(
+                        selected = advancedFilterCount > 0,
+                        onClick = { showFiltersSheet = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.FilterList,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        label = {
+                            Text(if (advancedFilterCount > 0) "Filtros ($advancedFilterCount)" else "Filtros")
+                        },
+                        modifier = Modifier.testTag("open_transactions_filters_sheet")
+                    )
+                }
                 item {
                     FilterChip(
                         selected = filter.type == null,
@@ -277,78 +278,70 @@ fun TransactionsScreen(
             }
         }
 
-        // Settlement Status Filter Chips (Todas / Efetivadas / Não efetivadas)
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(SettlementFilter.entries) { sf ->
-                    FilterChip(
-                        selected = filter.settlementFilter == sf,
-                        onClick = { onUpdateFilter { it.copy(settlementFilter = sf) } },
-                        label = { Text(sf.labelPt) },
-                        modifier = Modifier.testTag("filter_settlement_${sf.name.lowercase()}")
-                    )
-                }
-            }
-        }
-
-        // Account Filter Chips
-        if (uiState.rawAccounts.isNotEmpty()) {
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(uiState.rawAccounts, key = { it.id }) { acc ->
-                        FilterChip(
-                            selected = filter.accountId == acc.id,
-                            onClick = {
-                                onUpdateFilter { cur ->
-                                    cur.copy(accountId = if (cur.accountId == acc.id) null else acc.id)
-                                }
-                            },
-                            label = { Text(acc.name) }
-                        )
-                    }
-                }
-            }
-        }
-
-        // Tag chips row
-        if (uiState.tagSummaries.isNotEmpty()) {
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(uiState.tagSummaries, key = { it.tag.id }) { ts ->
-                        FilterChip(
-                            selected = filter.tag == ts.tag.name,
-                            onClick = {
-                                onUpdateFilter { cur ->
-                                    cur.copy(tag = if (cur.tag == ts.tag.name) null else ts.tag.name)
-                                }
-                            },
-                            label = { Text("#${ts.tag.name}") }
-                        )
-                    }
-                }
-            }
-        }
-
-        // Active filters bar
-        if (hasActiveFilters) {
+        // Active filter pills summary (only visible when extra filters are applied)
+        if (advancedFilterCount > 0) {
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (!filter.onlySelectedMonth) {
+                            item {
+                                val startLbl = filter.startEpochDay?.let { BrazilianFormatters.formatDateShortBr(it) } ?: "Início"
+                                val endLbl = filter.endEpochDay?.let { BrazilianFormatters.formatDateShortBr(it) } ?: "Hoje"
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { onUpdateFilter { it.copy(onlySelectedMonth = true, startEpochDay = null, endEpochDay = null) } },
+                                    label = { Text("$startLbl – $endLbl ×") }
+                                )
+                            }
+                        }
+                        if (filter.settlementFilter != SettlementFilter.ALL) {
+                            item {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { onUpdateFilter { it.copy(settlementFilter = SettlementFilter.ALL) } },
+                                    label = { Text("${filter.settlementFilter.labelPt} ×") }
+                                )
+                            }
+                        }
+                        filter.accountId?.let { aid ->
+                            item {
+                                val name = uiState.rawAccounts.find { it.id == aid }?.name ?: "Conta"
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { onUpdateFilter { it.copy(accountId = null) } },
+                                    label = { Text("$name ×") }
+                                )
+                            }
+                        }
                         filter.categoryId?.let { cid ->
-                            val cName = uiState.categories.find { it.id == cid }?.name ?: "Categoria"
-                            FilterChip(
-                                selected = true,
-                                onClick = { onUpdateFilter { it.copy(categoryId = null) } },
-                                label = { Text("$cName ×") }
-                            )
+                            item {
+                                val name = uiState.categories.find { it.id == cid }?.name ?: "Categoria"
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { onUpdateFilter { it.copy(categoryId = null) } },
+                                    label = { Text("$name ×") }
+                                )
+                            }
+                        }
+                        filter.tag?.let { t ->
+                            item {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { onUpdateFilter { it.copy(tag = null) } },
+                                    label = { Text("#$t ×") }
+                                )
+                            }
                         }
                     }
                     TextButton(onClick = onClearFilters) {
-                        Text("Limpar filtros")
+                        Text("Limpar")
                     }
                 }
             }
@@ -376,7 +369,21 @@ fun TransactionsScreen(
                         )
                         BrlAmountText(
                             cents = filteredIncome,
-                            color = IncomeGreen,
+                            color = colors.income,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Saldo",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val bal = filteredIncome - filteredExpense
+                        BrlAmountText(
+                            cents = bal,
+                            showPlusSign = true,
+                            color = if (bal >= 0L) colors.income else colors.expense,
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -388,7 +395,7 @@ fun TransactionsScreen(
                         )
                         BrlAmountText(
                             cents = filteredExpense,
-                            color = ExpenseCoral,
+                            color = colors.expense,
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -413,12 +420,321 @@ fun TransactionsScreen(
                 )
             }
         } else {
-            items(items, key = { it.transaction.id }) { txDisplay ->
-                TransactionRowItem(
-                    item = txDisplay,
-                    onClick = { onEditTransaction(txDisplay) },
-                    onToggleSettled = { onToggleSettled(txDisplay.transaction) }
+            groupedByDay.forEach { (epochDay, dayTxs) ->
+                val dayNet = dayTxs.sumOf {
+                    when (it.transaction.type) {
+                        TransactionType.INCOME -> it.transaction.amountCents
+                        TransactionType.EXPENSE -> -it.transaction.amountCents
+                        TransactionType.TRANSFER -> 0L
+                    }
+                }
+                item(key = "day_header_$epochDay") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = BrazilianFormatters.formatRelativeDayHeaderBr(epochDay, todayEpochDay),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (dayNet != 0L) {
+                            BrlAmountText(
+                                cents = dayNet,
+                                showPlusSign = true,
+                                color = if (dayNet > 0L) colors.income else colors.expense,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                items(dayTxs, key = { it.transaction.id }) { txDisplay ->
+                    val dismissState = rememberSwipeToDismissBoxState(
+                        confirmValueChange = { value ->
+                            when (value) {
+                                SwipeToDismissBoxValue.StartToEnd -> {
+                                    onToggleSettled(txDisplay.transaction)
+                                    false
+                                }
+                                SwipeToDismissBoxValue.EndToStart -> {
+                                    onSwipeDeleteTransaction(txDisplay.transaction)
+                                    true
+                                }
+                                SwipeToDismissBoxValue.Settled -> false
+                            }
+                        }
+                    )
+                    SwipeToDismissBox(
+                        state = dismissState,
+                        backgroundContent = {
+                            val direction = dismissState.dismissDirection
+                            val bgColor = when (direction) {
+                                SwipeToDismissBoxValue.StartToEnd -> colors.income.copy(alpha = 0.22f)
+                                SwipeToDismissBoxValue.EndToStart -> colors.expense.copy(alpha = 0.22f)
+                                SwipeToDismissBoxValue.Settled -> Color.Transparent
+                            }
+                            val alignment = when (direction) {
+                                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                                else -> Alignment.CenterEnd
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(bgColor)
+                                    .padding(horizontal = 20.dp),
+                                contentAlignment = alignment
+                            ) {
+                                if (direction == SwipeToDismissBoxValue.StartToEnd) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = "Alternar status",
+                                            tint = colors.income
+                                        )
+                                        Text(
+                                            text = if (txDisplay.transaction.isSettled) "Marcar pendente" else "Efetivar",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.income
+                                        )
+                                    }
+                                } else if (direction == SwipeToDismissBoxValue.EndToStart) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "Excluir",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.expense
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = "Excluir",
+                                            tint = colors.expense
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    ) {
+                        TransactionRowItem(
+                            item = txDisplay,
+                            onClick = { onEditTransaction(txDisplay) },
+                            onToggleSettled = { onToggleSettled(txDisplay.transaction) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFiltersSheet) {
+        TransactionsFilterBottomSheet(
+            filter = filter,
+            uiState = uiState,
+            onUpdateFilter = onUpdateFilter,
+            onClearAll = {
+                onClearFilters()
+                onUpdateFilter { it.copy(onlySelectedMonth = true, startEpochDay = null, endEpochDay = null) }
+            },
+            onDismiss = { showFiltersSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TransactionsFilterBottomSheet(
+    filter: TransactionFilterState,
+    uiState: FireflyUiState,
+    onUpdateFilter: ((TransactionFilterState) -> TransactionFilterState) -> Unit,
+    onClearAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var startDateText by remember(filter.startEpochDay) {
+        mutableStateOf(filter.startEpochDay?.let { BrazilianFormatters.formatDateBr(it) } ?: "")
+    }
+    var endDateText by remember(filter.endEpochDay) {
+        mutableStateOf(filter.endEpochDay?.let { BrazilianFormatters.formatDateBr(it) } ?: "")
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Filtros do Extrato", style = MaterialTheme.typography.headlineSmall)
+                TextButton(onClick = onClearAll) {
+                    Text("Limpar tudo")
+                }
+            }
+
+            // Período
+            Text("Período", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = filter.onlySelectedMonth,
+                    onClick = { onUpdateFilter { it.copy(onlySelectedMonth = true, startEpochDay = null, endEpochDay = null) } },
+                    label = { Text("Por mês") }
                 )
+                FilterChip(
+                    selected = !filter.onlySelectedMonth,
+                    onClick = { onUpdateFilter { it.copy(onlySelectedMonth = false) } },
+                    label = { Text("Período personalizado") }
+                )
+            }
+            if (!filter.onlySelectedMonth) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    BrDateField(
+                        value = startDateText,
+                        onValueChange = { input ->
+                            startDateText = input
+                            val parsed = if (input.isBlank()) null else BrazilianFormatters.parseDateBrToEpochDay(input)
+                            if (input.isBlank() || parsed != null) {
+                                onUpdateFilter { it.copy(startEpochDay = parsed) }
+                            }
+                        },
+                        label = "De",
+                        allowEmpty = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BrDateField(
+                        value = endDateText,
+                        onValueChange = { input ->
+                            endDateText = input
+                            val parsed = if (input.isBlank()) null else BrazilianFormatters.parseDateBrToEpochDay(input)
+                            if (input.isBlank() || parsed != null) {
+                                onUpdateFilter { it.copy(endEpochDay = parsed) }
+                            }
+                        },
+                        label = "Até",
+                        allowEmpty = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Status
+            Text("Status", style = MaterialTheme.typography.titleSmall)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                SettlementFilter.entries.forEach { sf ->
+                    FilterChip(
+                        selected = filter.settlementFilter == sf,
+                        onClick = { onUpdateFilter { it.copy(settlementFilter = sf) } },
+                        label = { Text(sf.labelPt) }
+                    )
+                }
+            }
+
+            // Categorias (novo!)
+            if (uiState.categories.isNotEmpty()) {
+                Text("Categoria", style = MaterialTheme.typography.titleSmall)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    uiState.categories.forEach { cat ->
+                        FilterChip(
+                            selected = filter.categoryId == cat.id,
+                            onClick = {
+                                onUpdateFilter { cur ->
+                                    cur.copy(categoryId = if (cur.categoryId == cat.id) null else cat.id)
+                                }
+                            },
+                            label = { Text(cat.name) }
+                        )
+                    }
+                }
+            }
+
+            // Contas
+            if (uiState.rawAccounts.isNotEmpty()) {
+                Text("Conta / Cartão", style = MaterialTheme.typography.titleSmall)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    uiState.rawAccounts.forEach { acc ->
+                        FilterChip(
+                            selected = filter.accountId == acc.id,
+                            onClick = {
+                                onUpdateFilter { cur ->
+                                    cur.copy(accountId = if (cur.accountId == acc.id) null else acc.id)
+                                }
+                            },
+                            label = { Text(acc.name) }
+                        )
+                    }
+                }
+            }
+
+            // Tags
+            if (uiState.tagSummaries.isNotEmpty()) {
+                Text("Tags", style = MaterialTheme.typography.titleSmall)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    uiState.tagSummaries.forEach { ts ->
+                        FilterChip(
+                            selected = filter.tag == ts.tag.name,
+                            onClick = {
+                                onUpdateFilter { cur ->
+                                    cur.copy(tag = if (cur.tag == ts.tag.name) null else ts.tag.name)
+                                }
+                            },
+                            label = { Text("#${ts.tag.name}") }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onClearAll,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Resetar")
+                }
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Aplicar")
+                }
             }
         }
     }

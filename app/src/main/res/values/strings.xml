@@ -19,4 +19,10 @@
     <string name="cd_edit_item">Editar item</string>
     <string name="cd_delete_item">Excluir item</string>
     <string name="cd_close_dialog">Fechar</string>
+    <string name="shortcut_expense_short">Nova Despesa</string>
+    <string name="shortcut_expense_long">Registrar nova despesa</string>
+    <string name="shortcut_income_short">Nova Receita</string>
+    <string name="shortcut_income_long">Registrar nova receita</string>
+    <string name="shortcut_notifs_short">Notificações</string>
+    <string name="shortcut_notifs_long">Revisar notificações bancárias</string>
 </resources>

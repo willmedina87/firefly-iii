@@ -5,6 +5,7 @@ import com.example.data.model.AccountType
 import com.example.data.model.CapturedNotificationEntity
 import com.example.data.model.CapturedNotificationStatus
 import com.example.data.model.CategoryEntity
+import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.TransactionType
 import com.example.util.BrazilianFormatters
 import java.security.MessageDigest
@@ -32,7 +33,7 @@ object BrazilianNotificationParser {
     )
 
     private val merchantPatterns = listOf(
-        Regex("""(?:compra(?:\s+aprovada|\s+no\s+cr[eé]dito|\s+no\s+d[eé]bito)?(?:\s+de\s+R\$\s*[\d.,]+)?\s+(?:em|no|na)\s+)([^.,;\n\r]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:compra(?:\s+aprovada|\s+no\s+cr[eé]dito|\s+no\s+d[eé]bito)?(?:\s+de\s+R\$\s*[\d.,]+)?(?:\s+aprovada|\s+realizada)?\s+(?:em|no|na)\s+)([^.,;\n\r]+)""", RegexOption.IGNORE_CASE),
         Regex("""(?:pix\s+(?:enviado|realizado)\s+(?:para)\s+)([^.,;\n\r]+)""", RegexOption.IGNORE_CASE),
         Regex("""(?:pix\s+recebido\s+(?:de)\s+)([^.,;\n\r]+)""", RegexOption.IGNORE_CASE),
         Regex("""(?:voc[eê]\s+recebeu\s+(?:um\s+pix\s+|uma\s+transfer[eê]ncia\s+)?(?:de\s+R\$\s*[\d.,]+\s+)?de\s+)([^.,;\n\r]+)""", RegexOption.IGNORE_CASE),
@@ -91,6 +92,15 @@ object BrazilianNotificationParser {
         "Rendimentos" to listOf("salario", "reembolso", "pix recebido", "voce recebeu", "transferencia recebida")
     )
 
+    fun normalizeMerchantPattern(description: String, maxLength: Int = 60): String {
+        return normalizeText(description)
+            .replace(Regex("""\b\d+/\d+\b"""), "")
+            .replace(Regex("""[^a-z0-9\s]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .take(maxLength)
+    }
+
     fun parse(
         source: NotificationSource,
         rawTitle: String,
@@ -144,16 +154,30 @@ object BrazilianNotificationParser {
         rawBody: String,
         accounts: List<AccountEntity>,
         categories: List<CategoryEntity>,
-        preferredAccountId: Long?
+        preferredAccountId: Long?,
+        learnedRules: List<MerchantRuleEntity> = emptyList()
     ): CapturedNotificationEntity? {
         val parsed = parse(source, rawTitle, rawBody) ?: return null
-        val suggestedAccountId = suggestAccountId(
+
+        val normalizedDesc = normalizeMerchantPattern(parsed.description, maxLength = 200)
+        val normalizedAll = normalizeMerchantPattern("${parsed.description} $rawTitle $rawBody", maxLength = 500)
+        val matchedRule = learnedRules.firstOrNull { rule ->
+            rule.normalizedPattern.length >= 3 && (
+                normalizedDesc.contains(rule.normalizedPattern) ||
+                    normalizedAll.contains(rule.normalizedPattern)
+                )
+        }
+
+        val ruleAccountId = matchedRule?.accountId?.takeIf { id -> accounts.any { it.id == id } }
+        val ruleCategoryId = matchedRule?.categoryId?.takeIf { id -> categories.any { it.id == id } }
+
+        val suggestedAccountId = ruleAccountId ?: suggestAccountId(
             source = source,
             parsed = parsed,
             accounts = accounts,
             preferredAccountId = preferredAccountId
         )
-        val suggestedCategoryId = suggestCategoryId(
+        val suggestedCategoryId = ruleCategoryId ?: suggestCategoryId(
             description = "${parsed.description} $rawTitle $rawBody",
             type = parsed.type,
             categories = categories

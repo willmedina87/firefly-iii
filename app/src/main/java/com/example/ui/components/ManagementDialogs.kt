@@ -94,7 +94,7 @@ fun AccountEditorDialog(
     var colorHex by remember { mutableStateOf(initial?.colorHex ?: PresetColorPalette.first()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val cardBrands = listOf(CardBrand.NUBANK, CardBrand.INTER, CardBrand.GENERIC)
+    val cardBrands = remember { CardBrand.entries.filter { it != CardBrand.NONE } }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -138,18 +138,18 @@ fun AccountEditorDialog(
                     }
                 }
 
-                // Credit Card specific options: Brand icon (Nubank / Inter / Outro), Limit, Closing & Due day
+                // Credit Card specific options: Brazilian Bank Brands, Limit, Closing & Due day
                 if (type == AccountType.CREDIT_CARD) {
-                    Text("Ícone do Cartão", style = MaterialTheme.typography.labelMedium)
-                    Row(
+                    Text("Banco / Bandeira do Cartão", style = MaterialTheme.typography.labelMedium)
+                    LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        cardBrands.forEach { brand ->
+                        items(cardBrands) { brand ->
                             val selected = cardBrand == brand
                             Surface(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .width(86.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable {
                                         cardBrand = brand
@@ -163,7 +163,7 @@ fun AccountEditorDialog(
                                     }
                                     .testTag("card_brand_${brand.name.lowercase()}"),
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (selected) Color(brand.brandColorHex).copy(alpha = 0.12f)
+                                color = if (selected) Color(brand.brandColorHex).copy(alpha = 0.14f)
                                 else MaterialTheme.colorScheme.surfaceVariant,
                                 border = BorderStroke(
                                     width = if (selected) 2.dp else 1.dp,

@@ -1,6 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,8 +20,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -47,9 +53,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.BudgetEntity
@@ -61,6 +70,8 @@ import com.example.data.model.TagSummary
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.ui.theme.ExpenseCoral
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.LocalJuliusColors
 import com.example.util.BrazilianFormatters
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -73,14 +84,17 @@ fun TransactionEditorSheet(
     subcategories: List<SubcategoryEntity>,
     budgets: List<BudgetEntity>,
     availableTags: List<TagSummary>,
+    isFromNotification: Boolean = false,
     onCreateCategoryInline: (CategoryEntity, (Long) -> Unit) -> Unit,
     onCreateSubcategoryInline: (SubcategoryEntity, (Long) -> Unit) -> Unit,
-    onSave: (TransactionEntity, Int) -> Unit,
+    onSave: (TransactionEntity, Int, Boolean, Boolean) -> Unit,
+    onDuplicate: ((TransactionEntity) -> Unit)? = null,
     onDelete: ((TransactionEntity) -> Unit)?,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEditing = initialTransaction != null && initialTransaction.id != 0L
+    val colors = LocalJuliusColors.current
 
     var type by remember { mutableStateOf(initialTransaction?.type ?: initialType) }
     var description by remember { mutableStateOf(initialTransaction?.description ?: "") }
@@ -119,6 +133,8 @@ fun TransactionEditorSheet(
     var installmentsText by remember {
         mutableStateOf((initialTransaction?.installmentTotal ?: 2).toString())
     }
+    var amountIsTotal by remember { mutableStateOf(true) }
+    var saveAsMerchantRule by remember { mutableStateOf(isFromNotification) }
 
     var selectedTags by remember {
         mutableStateOf(
@@ -129,6 +145,15 @@ fun TransactionEditorSheet(
     var notes by remember { mutableStateOf(initialTransaction?.notes ?: "") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    var showMoreOptions by remember {
+        mutableStateOf(
+            isEditing ||
+                isFromNotification ||
+                (initialTransaction?.tagsCsv?.isNotBlank() == true) ||
+                (initialTransaction?.notes?.isNotBlank() == true)
+        )
+    }
 
     var showInlineCategoryDialog by remember { mutableStateOf(false) }
     var showInlineSubcategoryDialog by remember { mutableStateOf(false) }
@@ -146,6 +171,12 @@ fun TransactionEditorSheet(
     val filteredSubcategories = remember(subcategories, selectedCategoryId) {
         if (selectedCategoryId == null) emptyList()
         else subcategories.filter { it.categoryId == selectedCategoryId }
+    }
+
+    val accentByType = when (type) {
+        TransactionType.EXPENSE -> colors.expense
+        TransactionType.INCOME -> colors.income
+        TransactionType.TRANSFER -> colors.transfer
     }
 
     fun maybeSyncCardDueDate(accId: Long, purchaseDateStr: String) {
@@ -181,17 +212,33 @@ fun TransactionEditorSheet(
                     text = if (isEditing) "Editar Transação" else "Nova Transação",
                     style = MaterialTheme.typography.headlineSmall
                 )
-                if (isEditing && onDelete != null) {
-                    IconButton(
-                        onClick = { showDeleteConfirm = true },
-                        modifier = Modifier.testTag("delete_transaction_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = "Excluir transação",
-                            tint = ExpenseCoral,
-                            modifier = Modifier.size(22.dp)
-                        )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isEditing && onDuplicate != null) {
+                        val originalTx = initialTransaction
+                        IconButton(
+                            onClick = { onDuplicate(originalTx) },
+                            modifier = Modifier.testTag("duplicate_transaction_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = "Duplicar transação",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    if (isEditing && onDelete != null) {
+                        IconButton(
+                            onClick = { showDeleteConfirm = true },
+                            modifier = Modifier.testTag("delete_transaction_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = "Excluir transação",
+                                tint = ExpenseCoral,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -217,24 +264,39 @@ fun TransactionEditorSheet(
                 }
             }
 
-            // Amount in BRL
+            // Prominent Amount in BRL
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { amountText = it; errorMessage = null },
                 label = {
                     Text(
                         if (!isEditing && launchNature == LaunchNature.INSTALLMENT) {
-                            "Valor de cada parcela (R$)"
+                            if (amountIsTotal) "Valor total da compra (R$)" else "Valor de cada parcela (R$)"
                         } else {
                             "Valor (R$)"
                         }
                     )
                 },
-                prefix = { Text("R$ ") },
+                prefix = {
+                    Text(
+                        text = "R$ ",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = accentByType
+                    )
+                },
                 placeholder = { Text("0,00") },
+                textStyle = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = JetBrainsMonoFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                    color = accentByType
+                ),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("tx_amount_input")
@@ -341,14 +403,20 @@ fun TransactionEditorSheet(
                 }
             }
 
-            // Budget dropdown (for expenses)
-            if (type == TransactionType.EXPENSE && budgets.isNotEmpty()) {
-                BudgetDropdownField(
-                    budgets = budgets,
-                    selectedBudgetId = selectedBudgetId,
-                    onSelect = { selectedBudgetId = it }
-                )
-            }
+            // Launch date (always visible for quick entry)
+            BrDateField(
+                value = dateText,
+                onValueChange = {
+                    dateText = it
+                    errorMessage = null
+                    maybeSyncCardDueDate(sourceAccountId, it)
+                },
+                label = "Data do lançamento",
+                calendarButtonTestTag = "tx_date_calendar_button",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("tx_date_input")
+            )
 
             // Natureza: Variável / Fixa / Parcelada
             if (type != TransactionType.TRANSFER) {
@@ -370,10 +438,27 @@ fun TransactionEditorSheet(
                         }
                     }
                     if (!isEditing && launchNature == LaunchNature.INSTALLMENT) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = amountIsTotal,
+                                onClick = { amountIsTotal = true },
+                                label = { Text("Valor total") },
+                                modifier = Modifier.testTag("installment_mode_total")
+                            )
+                            FilterChip(
+                                selected = !amountIsTotal,
+                                onClick = { amountIsTotal = false },
+                                label = { Text("Valor por parcela") },
+                                modifier = Modifier.testTag("installment_mode_each")
+                            )
+                        }
                         OutlinedTextField(
                             value = installmentsText,
                             onValueChange = { installmentsText = it.filter(Char::isDigit).take(2) },
-                            label = { Text("Quantidade de parcelas (ex.: 2 a 48)") },
+                            label = { Text("Quantidade de parcelas (2 a 60)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
@@ -381,130 +466,213 @@ fun TransactionEditorSheet(
                                 .fillMaxWidth()
                                 .testTag("tx_installments_input")
                         )
+                        val previewCents = BrazilianFormatters.parseBrlToCents(amountText)
+                        val previewCount = installmentsText.toIntOrNull() ?: 0
+                        if (previewCents != null && previewCents > 0L && previewCount in 2..60) {
+                            val previewText = if (amountIsTotal) {
+                                val parts = BrazilianFormatters.splitInstallments(previewCents, previewCount)
+                                val first = parts.first()
+                                val rest = parts.last()
+                                if (first != rest) {
+                                    "1ª parcela ${BrazilianFormatters.formatBrl(first)} + ${previewCount - 1}x de ${BrazilianFormatters.formatBrl(rest)}"
+                                } else {
+                                    "${previewCount}x de ${BrazilianFormatters.formatBrl(first)} (total ${BrazilianFormatters.formatBrl(previewCents)})"
+                                }
+                            } else {
+                                "${previewCount}x de ${BrazilianFormatters.formatBrl(previewCents)} • Total: ${BrazilianFormatters.formatBrl(previewCents * previewCount)}"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            ) {
+                                Text(
+                                    text = previewText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // Launch date & Due date side-by-side
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                BrDateField(
-                    value = dateText,
-                    onValueChange = {
-                        dateText = it
-                        errorMessage = null
-                        maybeSyncCardDueDate(sourceAccountId, it)
-                    },
-                    label = "Lançamento",
-                    calendarButtonTestTag = "tx_date_calendar_button",
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("tx_date_input")
-                )
-                BrDateField(
-                    value = dueDateText,
-                    onValueChange = { dueDateText = it; errorMessage = null },
-                    label = "Vencimento",
-                    calendarButtonTestTag = "tx_due_date_calendar_button",
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("tx_due_date_input")
-                )
-            }
-
-            // Settlement Switch (Efetivada vs Pendente)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            if (isFromNotification && type != TransactionType.TRANSFER) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { saveAsMerchantRule = !saveAsMerchantRule }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isSettled) "Efetivada (Paga / Recebida)" else "Pendente (Não efetivada)",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = "Controla filtros de efetivadas/pendentes em Relatórios e PDF",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
-                            checked = isSettled,
-                            onCheckedChange = { isSettled = it },
-                            modifier = Modifier.testTag("tx_settled_switch")
+                        Checkbox(
+                            checked = saveAsMerchantRule,
+                            onCheckedChange = { saveAsMerchantRule = it }
+                        )
+                        Text(
+                            text = "Lembrar categoria e conta para futuras notificações de '${description.take(28)}'",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    if (isSettled) {
-                        BrDateField(
-                            value = settledDateText,
-                            onValueChange = { settledDateText = it; errorMessage = null },
-                            label = "Data de efetivação",
-                            shapeRadiusDp = 12,
-                            calendarButtonTestTag = "tx_settled_date_calendar_button",
+                }
+            }
+
+            // Collapsible "Mais detalhes" section for faster simple entries
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { showMoreOptions = !showMoreOptions }
+                    .testTag("toggle_more_tx_options"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Mais detalhes",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Vencimento, efetivação, orçamento, tags e observações",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = if (showMoreOptions) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = showMoreOptions) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BrDateField(
+                        value = dueDateText,
+                        onValueChange = { dueDateText = it; errorMessage = null },
+                        label = "Data de vencimento / fatura",
+                        calendarButtonTestTag = "tx_due_date_calendar_button",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tx_due_date_input")
+                    )
+
+                    // Budget dropdown (for expenses)
+                    if (type == TransactionType.EXPENSE && budgets.isNotEmpty()) {
+                        BudgetDropdownField(
+                            budgets = budgets,
+                            selectedBudgetId = selectedBudgetId,
+                            onSelect = { selectedBudgetId = it }
+                        )
+                    }
+
+                    // Settlement Switch (Efetivada vs Pendente)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isSettled) "Efetivada (Paga / Recebida)" else "Pendente (Não efetivada)",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = "Controla filtros de efetivadas/pendentes em Relatórios e PDF",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Switch(
+                                    checked = isSettled,
+                                    onCheckedChange = { isSettled = it },
+                                    modifier = Modifier.testTag("tx_settled_switch")
+                                )
+                            }
+                            if (isSettled) {
+                                BrDateField(
+                                    value = settledDateText,
+                                    onValueChange = { settledDateText = it; errorMessage = null },
+                                    label = "Data de efetivação",
+                                    shapeRadiusDp = 12,
+                                    calendarButtonTestTag = "tx_settled_date_calendar_button",
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+
+                    // Tags section
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Tags", style = MaterialTheme.typography.labelLarge)
+                        if (availableTags.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                availableTags.forEach { ts ->
+                                    val isSelected = selectedTags.contains(ts.tag.name)
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = {
+                                            selectedTags = if (isSelected) {
+                                                selectedTags - ts.tag.name
+                                            } else {
+                                                selectedTags + ts.tag.name
+                                            }
+                                        },
+                                        label = { Text("#${ts.tag.name}") }
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = extraTagsText,
+                            onValueChange = { extraTagsText = it },
+                            label = { Text("Novas tags (separadas por vírgula)") },
+                            placeholder = { Text("Ex.: viagem, reembolso") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+
+                    // Notes
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text("Observações (opcional)") },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
-
-            // Tags section
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Tags", style = MaterialTheme.typography.labelLarge)
-                if (availableTags.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        availableTags.forEach { ts ->
-                            val isSelected = selectedTags.contains(ts.tag.name)
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    selectedTags = if (isSelected) {
-                                        selectedTags - ts.tag.name
-                                    } else {
-                                        selectedTags + ts.tag.name
-                                    }
-                                },
-                                label = { Text("#${ts.tag.name}") }
-                            )
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = extraTagsText,
-                    onValueChange = { extraTagsText = it },
-                    label = { Text("Novas tags (separadas por vírgula)") },
-                    placeholder = { Text("Ex.: celular carol, óculos") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            // Notes
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text("Observações (opcional)") },
-                maxLines = 3,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
 
             errorMessage?.let { err ->
                 Text(
@@ -571,7 +739,9 @@ fun TransactionEditorSheet(
                                         notes = notes.trim(),
                                         createdAtMillis = initialTransaction?.createdAtMillis ?: System.currentTimeMillis()
                                     ),
-                                    instCount
+                                    instCount,
+                                    amountIsTotal,
+                                    saveAsMerchantRule
                                 )
                             }
                         }

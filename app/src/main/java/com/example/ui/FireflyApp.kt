@@ -36,13 +36,16 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,17 +65,23 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
+import com.example.data.local.AppSettingsState
+import com.example.data.local.ThemeMode
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
+import com.example.data.model.AccountWithBalance
 import com.example.data.model.BillDisplay
 import com.example.data.model.CapturedNotificationEntity
 import com.example.data.model.LaunchNature
 import com.example.data.model.PdfReportTemplate
 import com.example.data.model.ReportRange
+import com.example.data.model.TransactionDisplay
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.data.model.UnifiedFilterCriteria
+import com.example.notifications.BillReminderWorker
 import com.example.ui.components.AccountEditorDialog
+import com.example.ui.components.CreditCardInvoiceSheet
 import com.example.ui.components.PayBillDialog
 import com.example.ui.components.PdfExportDialog
 import com.example.ui.components.TransactionEditorSheet
@@ -82,6 +91,7 @@ import com.example.ui.screens.PlanningScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.TransactionsScreen
 import com.example.util.BrazilianFormatters
+import com.example.util.DataPortabilityManager
 import com.example.util.FireflyPdfExporter
 import com.example.util.PdfExportRequest
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +130,15 @@ private data class PdfExportModalState(
 @Composable
 fun FireflyApp(
     viewModel: FireflyViewModel,
+    appSettings: AppSettingsState = AppSettingsState(),
+    isOfflineMode: Boolean = false,
+    initialShortcutAction: String? = null,
+    onConsumeShortcutAction: () -> Unit = {},
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
+    onToggleHideAmounts: (Boolean) -> Unit = {},
+    onToggleBiometricLock: (Boolean) -> Unit = {},
+    onToggleBillReminders: (Boolean) -> Unit = {},
+    onConnectGoogleAccount: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -134,11 +153,59 @@ fun FireflyApp(
     var defaultNewTxType by remember { mutableStateOf(TransactionType.EXPENSE) }
 
     var quickEditingAccount by remember { mutableStateOf<AccountEntity?>(null) }
+    var inspectingAccountId by remember { mutableStateOf<Long?>(null) }
     var quickPayingBill by remember { mutableStateOf<BillDisplay?>(null) }
     var moreInitialTab by remember { mutableIntStateOf(0) }
+    var moreTabNonce by remember { mutableIntStateOf(0) }
 
     var pdfExportModal by remember { mutableStateOf<PdfExportModalState?>(null) }
     var pendingPdfSaveRequest by remember { mutableStateOf<PdfExportRequest?>(null) }
+    var pendingCsvTransactions by remember { mutableStateOf<List<TransactionDisplay>>(emptyList()) }
+    var pendingImportAccountId by remember { mutableLongStateOf(0L) }
+
+    fun navigateTopLevel(route: Any) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    fun openMoreTab(tabIndex: Int) {
+        moreInitialTab = tabIndex
+        moreTabNonce++
+        navigateTopLevel(MoreRoute)
+    }
+
+    // Handle Android App Shortcuts & Bill Reminder Notification clicks
+    LaunchedEffect(initialShortcutAction) {
+        when (initialShortcutAction) {
+            BillReminderWorker.SHORTCUT_NEW_EXPENSE -> {
+                editingFromNotificationId = null
+                editingTransaction = null
+                defaultNewTxType = TransactionType.EXPENSE
+                showTransactionSheet = true
+                onConsumeShortcutAction()
+            }
+            BillReminderWorker.SHORTCUT_NEW_INCOME -> {
+                editingFromNotificationId = null
+                editingTransaction = null
+                defaultNewTxType = TransactionType.INCOME
+                showTransactionSheet = true
+                onConsumeShortcutAction()
+            }
+            BillReminderWorker.SHORTCUT_NOTIFICATIONS -> {
+                openMoreTab(4)
+                onConsumeShortcutAction()
+            }
+            BillReminderWorker.SHORTCUT_PLANNING -> {
+                navigateTopLevel(PlanningRoute)
+                onConsumeShortcutAction()
+            }
+        }
+    }
 
     val createPdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
@@ -163,6 +230,95 @@ fun FireflyApp(
         }
     }
 
+    val createCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val txs = pendingCsvTransactions
+        pendingCsvTransactions = emptyList()
+        if (uri != null) {
+            coroutineScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val csv = DataPortabilityManager.exportTransactionsCsv(txs)
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(csv.toByteArray(Charsets.UTF_8))
+                        } ?: error("Não foi possível gravar o arquivo CSV.")
+                    }
+                }
+                viewModel.showMessage(
+                    if (res.isSuccess) "Planilha CSV (${txs.size} lançamentos) salva!"
+                    else "Erro ao exportar CSV: ${res.exceptionOrNull()?.localizedMessage ?: "tente novamente"}"
+                )
+            }
+        }
+    }
+
+    val createBackupJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val json = viewModel.exportBackupJson()
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                        } ?: error("Não foi possível gravar o backup.")
+                    }
+                }
+                viewModel.showMessage(
+                    if (res.isSuccess) "Backup completo JSON salvo com sucesso!"
+                    else "Erro ao salvar backup: ${res.exceptionOrNull()?.localizedMessage ?: "tente novamente"}"
+                )
+            }
+        }
+    }
+
+    val openBackupJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.readText()
+                    }.getOrNull()
+                }
+                if (!text.isNullOrBlank()) {
+                    viewModel.restoreBackupJson(text)
+                } else {
+                    viewModel.showMessage("Não foi possível ler o arquivo de backup.")
+                }
+            }
+        }
+    }
+
+    val openStatementImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val targetAccId = pendingImportAccountId
+        if (uri != null && targetAccId > 0L) {
+            coroutineScope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.readText()
+                    }.getOrNull()
+                }
+                if (!text.isNullOrBlank()) {
+                    viewModel.importStatementFile(text, targetAccId)
+                } else {
+                    viewModel.showMessage("Não foi possível ler o arquivo CSV/OFX selecionado.")
+                }
+            }
+        }
+    }
+
+    fun launchCsvExport(txs: List<TransactionDisplay>) {
+        pendingCsvTransactions = txs
+        val stamp = BrazilianFormatters.formatNowFileStamp()
+        createCsvLauncher.launch("Julius-Extrato-$stamp.csv")
+    }
+
     LaunchedEffect(uiState.snackbarMessage) {
         uiState.snackbarMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -182,16 +338,6 @@ fun FireflyApp(
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-
-    fun navigateTopLevel(route: Any) {
-        navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
-            launchSingleTop = true
-            restoreState = true
-        }
-    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -311,6 +457,8 @@ fun FireflyApp(
                                 uiState = uiState,
                                 onPreviousMonth = viewModel::previousMonth,
                                 onNextMonth = viewModel::nextMonth,
+                                onGoToCurrentMonth = viewModel::goToCurrentMonth,
+                                onToggleHideAmounts = { onToggleHideAmounts(!appSettings.hideAmounts) },
                                 onQuickNewTransaction = { type ->
                                     editingFromNotificationId = null
                                     editingTransaction = null
@@ -324,21 +472,12 @@ fun FireflyApp(
                                     showTransactionSheet = true
                                 },
                                 onToggleSettled = viewModel::toggleTransactionSettled,
-                                onEditAccount = { acc -> quickEditingAccount = acc },
+                                onInspectAccount = { accItem -> inspectingAccountId = accItem.account.id },
                                 onOpenTransactions = { navigateTopLevel(TransactionsRoute) },
                                 onOpenPlanning = { navigateTopLevel(PlanningRoute) },
-                                onOpenAccounts = {
-                                    moreInitialTab = 0
-                                    navigateTopLevel(MoreRoute)
-                                },
-                                onOpenNotifications = {
-                                    moreInitialTab = 4
-                                    navigateTopLevel(MoreRoute)
-                                },
-                                onOpenSync = {
-                                    moreInitialTab = 5
-                                    navigateTopLevel(MoreRoute)
-                                },
+                                onOpenAccounts = { openMoreTab(0) },
+                                onOpenNotifications = { openMoreTab(4) },
+                                onOpenSync = { openMoreTab(if (isOfflineMode) 6 else 5) },
                                 onQuickPayBill = { bill -> quickPayingBill = bill }
                             )
                         }
@@ -348,6 +487,7 @@ fun FireflyApp(
                                 uiState = uiState,
                                 onPreviousMonth = viewModel::previousMonth,
                                 onNextMonth = viewModel::nextMonth,
+                                onGoToCurrentMonth = viewModel::goToCurrentMonth,
                                 onUpdateFilter = viewModel::updateFilter,
                                 onClearFilters = viewModel::clearFilters,
                                 onEditTransaction = { txDisplay ->
@@ -357,6 +497,19 @@ fun FireflyApp(
                                     showTransactionSheet = true
                                 },
                                 onToggleSettled = viewModel::toggleTransactionSettled,
+                                onSwipeDeleteTransaction = { deletedTx ->
+                                    viewModel.deleteTransaction(deletedTx, showSnackbar = false)
+                                    coroutineScope.launch {
+                                        val res = snackbarHostState.showSnackbar(
+                                            message = "'${deletedTx.description}' excluída",
+                                            actionLabel = "Desfazer",
+                                            duration = SnackbarDuration.Short
+                                        )
+                                        if (res == SnackbarResult.ActionPerformed) {
+                                            viewModel.restoreTransaction(deletedTx)
+                                        }
+                                    }
+                                },
                                 onNewTransaction = { type ->
                                     editingFromNotificationId = null
                                     editingTransaction = null
@@ -385,10 +538,8 @@ fun FireflyApp(
                                         )
                                     )
                                 },
-                                onOpenNotifications = {
-                                    moreInitialTab = 4
-                                    navigateTopLevel(MoreRoute)
-                                }
+                                onExportCsv = { launchCsvExport(uiState.filteredTransactions) },
+                                onOpenNotifications = { openMoreTab(4) }
                             )
                         }
 
@@ -397,6 +548,7 @@ fun FireflyApp(
                                 uiState = uiState,
                                 onPreviousMonth = viewModel::previousMonth,
                                 onNextMonth = viewModel::nextMonth,
+                                onGoToCurrentMonth = viewModel::goToCurrentMonth,
                                 onSaveBudget = viewModel::saveBudget,
                                 onDeleteBudget = viewModel::deleteBudget,
                                 onSavePiggyBank = viewModel::savePiggyBank,
@@ -413,8 +565,15 @@ fun FireflyApp(
                                 uiState = uiState,
                                 onPreviousMonth = viewModel::previousMonth,
                                 onNextMonth = viewModel::nextMonth,
+                                onGoToCurrentMonth = viewModel::goToCurrentMonth,
                                 onUpdateReportFilter = viewModel::updateReportFilter,
                                 onClearReportFilters = viewModel::clearReportFilters,
+                                onOpenCategoryTransactions = { catId ->
+                                    viewModel.updateFilter {
+                                        it.copy(categoryId = catId, accountId = null, tag = null)
+                                    }
+                                    navigateTopLevel(TransactionsRoute)
+                                },
                                 onOpenPdfExport = { tpl ->
                                     val rf = uiState.reportFilter
                                     val (mStart, mEnd) = BrazilianFormatters.yearMonthBounds(uiState.selectedYearMonth)
@@ -438,16 +597,21 @@ fun FireflyApp(
                                             type = null
                                         )
                                     )
-                                }
+                                },
+                                onExportCsv = { launchCsvExport(uiState.reportTransactions) }
                             )
                         }
 
                         composable<MoreRoute> {
                             MoreScreen(
                                 uiState = uiState,
+                                appSettings = appSettings,
+                                isOfflineMode = isOfflineMode,
                                 initialTab = moreInitialTab,
+                                tabSelectionNonce = moreTabNonce,
                                 onSaveAccount = viewModel::saveAccount,
                                 onDeleteAccount = viewModel::deleteAccount,
+                                onInspectAccount = { accItem -> inspectingAccountId = accItem.account.id },
                                 onOpenAccountTransactions = { accId ->
                                     viewModel.updateFilter {
                                         it.copy(accountId = accId, tag = null, onlySelectedMonth = false)
@@ -470,9 +634,9 @@ fun FireflyApp(
                                     }
                                     navigateTopLevel(TransactionsRoute)
                                 },
-                                onApproveNotification = { item ->
-                                    viewModel.approveNotification(item)
-                                },
+                                onApproveNotification = { item -> viewModel.approveNotification(item) },
+                                onApproveAllNotifications = viewModel::approveAllNotifications,
+                                onDismissAllNotifications = viewModel::dismissAllNotifications,
                                 onEditNotificationBeforeApprove = { item ->
                                     editingFromNotificationId = item.id
                                     editingTransaction = buildDraftFromCapturedNotification(item, uiState.rawAccounts)
@@ -480,10 +644,29 @@ fun FireflyApp(
                                     showTransactionSheet = true
                                 },
                                 onDismissNotification = viewModel::dismissNotification,
+                                onRestoreNotification = viewModel::restoreNotification,
+                                onDeleteMerchantRule = viewModel::deleteMerchantRule,
                                 onSimulateNotification = viewModel::simulateNotification,
                                 onJoinByInviteCode = viewModel::joinByInviteCode,
                                 onRegenerateInviteCode = viewModel::regenerateInviteCode,
                                 onLeaveSharedLedger = viewModel::leaveSharedLedger,
+                                onSelectThemeMode = onSelectThemeMode,
+                                onToggleHideAmounts = onToggleHideAmounts,
+                                onToggleBiometricLock = onToggleBiometricLock,
+                                onToggleBillReminders = onToggleBillReminders,
+                                onExportCsv = { launchCsvExport(uiState.allTransactions) },
+                                onExportJsonBackup = {
+                                    val stamp = BrazilianFormatters.formatNowFileStamp()
+                                    createBackupJsonLauncher.launch("Julius-Backup-$stamp.json")
+                                },
+                                onRestoreJsonBackup = {
+                                    openBackupJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
+                                onImportStatement = { accId ->
+                                    pendingImportAccountId = accId
+                                    openStatementImportLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
+                                },
+                                onConnectGoogleAccount = onConnectGoogleAccount,
                                 onShowMessage = viewModel::showMessage,
                                 onSignOut = onSignOut
                             )
@@ -503,19 +686,37 @@ fun FireflyApp(
             subcategories = uiState.subcategories,
             budgets = uiState.rawBudgets,
             availableTags = uiState.tagSummaries,
+            isFromNotification = editingFromNotificationId != null,
             onCreateCategoryInline = { cat, onSaved ->
                 viewModel.saveCategory(cat, onSaved)
             },
             onCreateSubcategoryInline = { sub, onSaved ->
                 viewModel.saveSubcategory(sub, onSaved)
             },
-            onSave = { tx, installmentCount ->
-                viewModel.saveTransaction(tx, installmentCount)
+            onSave = { tx, installmentCount, amountIsTotal, saveAsRule ->
+                viewModel.saveTransaction(tx, installmentCount, amountIsTotal)
+                if (saveAsRule) {
+                    viewModel.learnMerchantRule(tx.description, tx.categoryId, tx.sourceAccountId)
+                }
                 editingFromNotificationId?.let { notifId ->
                     viewModel.markNotificationApproved(notifId)
                 }
                 editingFromNotificationId = null
                 showTransactionSheet = false
+            },
+            onDuplicate = { original ->
+                val today = BrazilianFormatters.currentEpochDay()
+                editingFromNotificationId = null
+                editingTransaction = original.copy(
+                    id = 0L,
+                    epochDay = today,
+                    dueEpochDay = today,
+                    settledEpochDay = if (original.isSettled) today else null,
+                    installmentIndex = null,
+                    installmentTotal = null
+                )
+                defaultNewTxType = original.type
+                viewModel.showMessage("Cópia preparada — ajuste se quiser e toque em Salvar.")
             },
             onDelete = if (editingTransaction != null && editingTransaction?.id != 0L) {
                 { tx ->
@@ -529,6 +730,49 @@ fun FireflyApp(
                 showTransactionSheet = false
             }
         )
+    }
+
+    inspectingAccountId?.let { accId ->
+        val inspectedItem: AccountWithBalance? = uiState.accounts.firstOrNull { it.account.id == accId }
+        if (inspectedItem != null) {
+            val invoiceTxs = uiState.monthTransactions.filter {
+                it.transaction.sourceAccountId == accId || it.transaction.destinationAccountId == accId
+            }
+            val paymentSources = uiState.rawAccounts.filter {
+                it.id != accId && it.type != AccountType.CREDIT_CARD
+            }
+            CreditCardInvoiceSheet(
+                accountItem = inspectedItem,
+                selectedYearMonth = uiState.selectedYearMonth,
+                invoiceTransactions = invoiceTxs,
+                paymentSourceAccounts = paymentSources,
+                onPayInvoice = { sourceAccId, paidEpochDay, txIds, amountCents ->
+                    viewModel.payCreditCardInvoice(
+                        cardAccount = inspectedItem.account,
+                        sourceAccountId = sourceAccId,
+                        invoiceYearMonth = uiState.selectedYearMonth,
+                        paidEpochDay = paidEpochDay,
+                        invoiceTransactionIds = txIds,
+                        paidAmountCents = amountCents
+                    )
+                    inspectingAccountId = null
+                },
+                onOpenFullLedger = {
+                    inspectingAccountId = null
+                    viewModel.updateFilter {
+                        it.copy(accountId = accId, tag = null, onlySelectedMonth = true)
+                    }
+                    navigateTopLevel(TransactionsRoute)
+                },
+                onEditAccount = {
+                    inspectingAccountId = null
+                    quickEditingAccount = inspectedItem.account
+                },
+                onDismiss = { inspectingAccountId = null }
+            )
+        } else {
+            inspectingAccountId = null
+        }
     }
 
     pdfExportModal?.let { modal ->
@@ -609,11 +853,6 @@ private fun buildDraftFromCapturedNotification(
     }
     val installments = item.suggestedInstallments.coerceAtLeast(1)
     val nature = if (installments > 1) LaunchNature.INSTALLMENT else LaunchNature.VARIABLE
-    val amountPerInstallment = if (installments > 1) {
-        (item.parsedAmountCents / installments).coerceAtLeast(1L)
-    } else {
-        item.parsedAmountCents
-    }
     val tags = buildList {
         if (item.rawBody.contains("pix", ignoreCase = true) || item.rawTitle.contains("pix", ignoreCase = true)) {
             add("pix")
@@ -624,7 +863,7 @@ private fun buildDraftFromCapturedNotification(
     return TransactionEntity(
         id = 0L,
         description = item.parsedDescription,
-        amountCents = amountPerInstallment,
+        amountCents = item.parsedAmountCents,
         type = item.parsedType,
         epochDay = item.parsedEpochDay,
         dueEpochDay = dueDay,
@@ -638,4 +877,3 @@ private fun buildDraftFromCapturedNotification(
         notes = "Capturado via notificação (${item.sourceName}): ${item.rawBody.take(180)}"
     )
 }
-

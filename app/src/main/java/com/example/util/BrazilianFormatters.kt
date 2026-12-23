@@ -158,25 +158,59 @@ object BrazilianFormatters {
         return start to end
     }
 
+    fun formatRelativeDayHeaderBr(epochDay: Long, todayEpochDay: Long = currentEpochDay()): String {
+        val date = LocalDate.ofEpochDay(epochDay)
+        val shortDate = date.format(brShortDateFormatter)
+        return when (epochDay) {
+            todayEpochDay -> "Hoje • $shortDate"
+            todayEpochDay - 1 -> "Ontem • $shortDate"
+            todayEpochDay + 1 -> "Amanhã • $shortDate"
+            else -> {
+                val weekday = when (date.dayOfWeek) {
+                    DayOfWeek.MONDAY -> "Segunda"
+                    DayOfWeek.TUESDAY -> "Terça"
+                    DayOfWeek.WEDNESDAY -> "Quarta"
+                    DayOfWeek.THURSDAY -> "Quinta"
+                    DayOfWeek.FRIDAY -> "Sexta"
+                    DayOfWeek.SATURDAY -> "Sábado"
+                    DayOfWeek.SUNDAY -> "Domingo"
+                }
+                "$weekday • ${date.format(brDateFormatter)}"
+            }
+        }
+    }
+
+    /**
+     * Divide um valor total em centavos em [count] parcelas inteiras sem perder centavos.
+     * O centavo residual (resto da divisão) é somado na 1ª parcela.
+     */
+    fun splitInstallments(totalCents: Long, count: Int): List<Long> {
+        val safeCount = count.coerceAtLeast(1)
+        val safeTotal = totalCents.coerceAtLeast(0L)
+        if (safeCount == 1) return listOf(safeTotal)
+        val base = safeTotal / safeCount
+        val remainder = safeTotal % safeCount
+        return List(safeCount) { idx ->
+            if (idx == 0) base + remainder else base
+        }
+    }
+
     fun calculateCardDueEpochDay(purchaseEpochDay: Long, closingDay: Int?, dueDay: Int?): Long {
         if (dueDay == null) return purchaseEpochDay
         val purchaseDate = LocalDate.ofEpochDay(purchaseEpochDay)
         val close = (closingDay ?: 1).coerceIn(1, 28)
         val due = dueDay.coerceIn(1, 31)
 
-        var targetYm = YearMonth.from(purchaseDate)
-        // Purchases on or after closing day fall into next month's invoice
+        var closingYm = YearMonth.from(purchaseDate)
+        // Compras no dia do fechamento ou depois entram na fatura que fecha no mês seguinte
         if (purchaseDate.dayOfMonth >= close) {
-            targetYm = targetYm.plusMonths(1)
+            closingYm = closingYm.plusMonths(1)
         }
-        // If due day is earlier in the month than closing day (e.g. closes 25th, due 5th), due date is in the month after closing
-        if (due <= close && purchaseDate.dayOfMonth < close) {
-            targetYm = targetYm.plusMonths(1)
-        } else if (due <= close && purchaseDate.dayOfMonth >= close) {
-            targetYm = targetYm.plusMonths(1)
-        }
-        val clampedDue = due.coerceAtMost(targetYm.lengthOfMonth())
-        return targetYm.atDay(clampedDue).toEpochDay()
+        // Se o dia de vencimento é menor ou igual ao de fechamento (ex.: fecha dia 25, vence dia 5),
+        // o vencimento ocorre no mês seguinte ao do fechamento.
+        val dueYm = if (due <= close) closingYm.plusMonths(1) else closingYm
+        val clampedDue = due.coerceAtMost(dueYm.lengthOfMonth())
+        return dueYm.atDay(clampedDue).toEpochDay()
     }
 
     fun addMonthsEpochDay(epochDay: Long, monthsToAdd: Int): Long {
