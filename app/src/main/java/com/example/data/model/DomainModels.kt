@@ -28,7 +28,8 @@ data class TransactionDisplay(
     val budgetName: String?,
     val tags: List<String>,
     val isCreditCard: Boolean = false,
-    val sourceCardBrand: CardBrand = CardBrand.NONE
+    val sourceCardBrand: CardBrand = CardBrand.NONE,
+    val isExcludedFromBudget: Boolean = false
 ) {
     val isVirtualProjection: Boolean get() = transaction.isVirtualProjection
 }

@@ -20,12 +20,24 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 
+data class PdfBillingInfo(
+    val cardName: String,
+    val cardLast4: String = "",
+    val holderName: String = "",
+    val dueDateBr: String = "",
+    val totalCents: Long = 0L,
+    val pixKey: String = "",
+    val beneficiaryName: String = "",
+    val pixCopyPastePayload: String? = null
+)
+
 data class PdfExportRequest(
     val template: PdfReportTemplate,
     val transactions: List<TransactionDisplay>,
     val periodLabel: String,
     val filterSummary: String,
-    val selectedCard: AccountWithBalance? = null
+    val selectedCard: AccountWithBalance? = null,
+    val billingInfo: PdfBillingInfo? = null
 )
 
 object FireflyPdfExporter {
@@ -88,6 +100,7 @@ object FireflyPdfExporter {
                 PdfReportTemplate.EXPENSES -> renderTableReport(document, request, colorCoral, "Despesas")
                 PdfReportTemplate.INCOMES -> renderTableReport(document, request, colorEmerald, "Receitas")
                 PdfReportTemplate.STATEMENT -> renderStatementReport(document, request)
+                PdfReportTemplate.CARD_BILLING -> renderCardBillingReport(document, request)
             }
             document.writeTo(outputStream)
             outputStream.flush()
@@ -111,9 +124,35 @@ object FireflyPdfExporter {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, "Julius — ${request.template.labelPt}")
+            request.billingInfo?.let { billing ->
+                putExtra(Intent.EXTRA_TEXT, buildBillingShareMessage(billing, request.periodLabel))
+            }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Intent.createChooser(shareIntent, "Compartilhar PDF — ${request.template.labelPt}")
+    }
+
+    fun buildBillingShareMessage(billing: PdfBillingInfo, periodLabel: String): String {
+        val sb = StringBuilder()
+        val last4Suffix = if (billing.cardLast4.isNotBlank()) " (final ${billing.cardLast4})" else ""
+        sb.append("Fatura ${billing.cardName}$last4Suffix — $periodLabel\n")
+        if (billing.holderName.isNotBlank()) {
+            sb.append("Titular: ${billing.holderName}\n")
+        }
+        sb.append("Valor total: ${BrazilianFormatters.formatBrl(billing.totalCents)}\n")
+        if (billing.dueDateBr.isNotBlank()) {
+            sb.append("Vencimento: ${billing.dueDateBr}\n")
+        }
+        if (billing.pixKey.isNotBlank()) {
+            sb.append("\nChave Pix: ${billing.pixKey}\n")
+            if (billing.beneficiaryName.isNotBlank()) {
+                sb.append("Recebedor: ${billing.beneficiaryName}\n")
+            }
+        }
+        if (!billing.pixCopyPastePayload.isNullOrBlank()) {
+            sb.append("\nPix Copia e Cola:\n${billing.pixCopyPastePayload}\n")
+        }
+        return sb.toString().trim()
     }
 
     private fun renderTableReport(
@@ -401,6 +440,228 @@ object FireflyPdfExporter {
 
         drawPageFooter(canvas, pageNumber, metaPaint)
         document.finishPage(page)
+    }
+
+    private fun renderCardBillingReport(
+        document: PdfDocument,
+        request: PdfExportRequest
+    ) {
+        val billing = request.billingInfo ?: PdfBillingInfo(
+            cardName = request.selectedCard?.account?.name ?: "Cartão de Crédito",
+            cardLast4 = request.selectedCard?.account?.cardLast4.orEmpty(),
+            holderName = request.selectedCard?.account?.billingHolderName.orEmpty(),
+            totalCents = request.transactions.sumOf { it.transaction.amountCents },
+            pixKey = request.selectedCard?.account?.billingPixKey.orEmpty(),
+            beneficiaryName = request.selectedCard?.account?.billingBeneficiaryName.orEmpty()
+        )
+        val totalCents = if (billing.totalCents > 0L) {
+            billing.totalCents
+        } else {
+            request.transactions.sumOf { it.transaction.amountCents }
+        }
+
+        val brandPaint = paint(12f, colorEmerald, bold = true)
+        val titlePaint = paint(19f, colorInk, bold = true)
+        val labelPaint = paint(7.5f, colorMuted, bold = false)
+        val metricValuePaint = paint(12f, colorCoral, bold = true)
+        val metricSubPaint = paint(9.5f, colorInk, bold = true)
+        val metaPaint = paint(7.5f, colorMuted, bold = false)
+        val cellPaint = paint(7.8f, colorInk, bold = false)
+        val cellBoldPaint = paint(8f, colorInk, bold = true)
+        val headerTextPaint = paint(7.8f, Color.WHITE, bold = true)
+        val pixTitlePaint = paint(10f, colorEmerald, bold = true)
+        val pixCodePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 7.4f
+            color = colorInk
+            typeface = Typeface.MONOSPACE
+        }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+            color = colorEmerald
+        }
+
+        // Columns: Data | Descrição | Parcela | Categoria | Valor
+        val colX = floatArrayOf(
+            MARGIN_X,        // 0: Data (58)
+            MARGIN_X + 58f,  // 1: Descrição (234)
+            MARGIN_X + 292f, // 2: Parcela (54)
+            MARGIN_X + 346f, // 3: Categoria (118)
+            MARGIN_X + 464f  // 4: Valor (83)
+        )
+        val colHeaders = listOf("Data", "Descrição", "Parcela", "Categoria", "Valor")
+
+        var pageNumber = 1
+        var page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+        var canvas = page.canvas
+
+        // --- Header ---
+        canvas.drawText("Julius", MARGIN_X, 34f, brandPaint)
+        canvas.drawText("Fatura de Cobrança", MARGIN_X, 56f, titlePaint)
+
+        val rightBoxX = 360f
+        drawMetricBlock(canvas, "Total a pagar", BrazilianFormatters.formatBrl(totalCents), rightBoxX, 30f, labelPaint, metricValuePaint)
+        if (billing.dueDateBr.isNotBlank()) {
+            drawMetricBlock(canvas, "Vencimento", billing.dueDateBr, rightBoxX + 110f, 30f, labelPaint, metricSubPaint)
+        }
+
+        val generatedStr = "Gerado em: ${BrazilianFormatters.formatNowTimestampBr()}"
+        canvas.drawText(generatedStr, PAGE_WIDTH - MARGIN_X - metaPaint.measureText(generatedStr), 72f, metaPaint)
+
+        // Card / Holder summary banner
+        val boxTop = 82f
+        val hasHolder = billing.holderName.isNotBlank()
+        val boxHeight = if (hasHolder) 52f else 40f
+        fillPaint.color = colorBoxBg
+        canvas.drawRect(MARGIN_X, boxTop, PAGE_WIDTH - MARGIN_X, boxTop + boxHeight, fillPaint)
+        fillPaint.color = colorEmerald
+        canvas.drawRect(MARGIN_X, boxTop, MARGIN_X + 3.5f, boxTop + boxHeight, fillPaint)
+
+        val cardTitle = buildString {
+            append(billing.cardName)
+            if (billing.cardLast4.isNotBlank()) append(" • Final ${billing.cardLast4}")
+        }
+        canvas.drawText(cardTitle, MARGIN_X + 12f, boxTop + 15f, cellBoldPaint)
+        if (hasHolder) {
+            canvas.drawText("Titular / Devedor: ${billing.holderName}", MARGIN_X + 12f, boxTop + 28f, cellPaint)
+            canvas.drawText("${request.periodLabel} • ${request.transactions.size} lançamento(s)", MARGIN_X + 12f, boxTop + 41f, metaPaint)
+        } else {
+            canvas.drawText("${request.periodLabel} • ${request.transactions.size} lançamento(s)", MARGIN_X + 12f, boxTop + 29f, metaPaint)
+        }
+
+        var cursorY = boxTop + boxHeight + 14f
+
+        fun drawTableHeader(c: Canvas, y: Float): Float {
+            fillPaint.color = colorInk
+            c.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + 18f, fillPaint)
+            colHeaders.forEachIndexed { idx, h ->
+                c.drawText(h, colX[idx] + 4f, y + 12f, headerTextPaint)
+            }
+            return y + 18f
+        }
+
+        cursorY = drawTableHeader(canvas, cursorY)
+        val rowHeight = 18f
+        val sortedItems = request.transactions.sortedBy { it.transaction.epochDay }
+
+        if (sortedItems.isEmpty()) {
+            canvas.drawText("Nenhum lançamento nesta fatura.", MARGIN_X + 6f, cursorY + 18f, metaPaint)
+            cursorY += 28f
+        } else {
+            sortedItems.forEachIndexed { idx, item ->
+                if (cursorY + rowHeight > FOOTER_LIMIT_Y) {
+                    drawPageFooter(canvas, pageNumber, metaPaint)
+                    document.finishPage(page)
+                    pageNumber++
+                    page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+                    canvas = page.canvas
+                    cursorY = drawTableHeader(canvas, 28f)
+                }
+
+                if (idx % 2 == 1) {
+                    fillPaint.color = colorRowAlt
+                    canvas.drawRect(MARGIN_X, cursorY, PAGE_WIDTH - MARGIN_X, cursorY + rowHeight, fillPaint)
+                }
+
+                val tx = item.transaction
+                val textY = cursorY + 12f
+                canvas.drawText(BrazilianFormatters.formatDateBr(tx.epochDay), colX[0] + 4f, textY, cellPaint)
+                canvas.drawText(fitText(tx.description, cellPaint, 224f), colX[1] + 4f, textY, cellPaint)
+                val parcText = if ((tx.installmentTotal ?: 0) > 1) "${tx.installmentIndex ?: 1}/${tx.installmentTotal}" else "-"
+                canvas.drawText(parcText, colX[2] + 4f, textY, cellPaint)
+                canvas.drawText(fitText(item.categoryName ?: "-", cellPaint, 110f), colX[3] + 4f, textY, cellPaint)
+                canvas.drawText(BrazilianFormatters.formatBrl(tx.amountCents), colX[4] + 4f, textY, cellBoldPaint)
+                cursorY += rowHeight
+            }
+        }
+
+        // Total row
+        if (cursorY + 26f > FOOTER_LIMIT_Y) {
+            drawPageFooter(canvas, pageNumber, metaPaint)
+            document.finishPage(page)
+            pageNumber++
+            page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+            canvas = page.canvas
+            cursorY = 34f
+        }
+        fillPaint.color = colorDivider
+        canvas.drawRect(MARGIN_X, cursorY, PAGE_WIDTH - MARGIN_X, cursorY + 1f, fillPaint)
+        cursorY += 16f
+        canvas.drawText("TOTAL DA FATURA", colX[0] + 4f, cursorY, cellBoldPaint)
+        canvas.drawText(BrazilianFormatters.formatBrl(totalCents), colX[4] + 4f, cursorY, metricValuePaint)
+        cursorY += 18f
+
+        // Pix payment box (selectable Chave Pix + official Pix Copia e Cola BR Code)
+        val hasPixKey = billing.pixKey.isNotBlank()
+        val brCode = billing.pixCopyPastePayload?.takeIf { it.isNotBlank() }
+        if (hasPixKey || brCode != null) {
+            val wrappedBrLines = if (brCode != null) {
+                wrapMonoText(brCode, pixCodePaint, CONTENT_WIDTH - 28f)
+            } else {
+                emptyList()
+            }
+            var pixBoxHeight = 32f
+            if (hasPixKey) pixBoxHeight += 15f
+            if (billing.beneficiaryName.isNotBlank()) pixBoxHeight += 13f
+            if (wrappedBrLines.isNotEmpty()) {
+                pixBoxHeight += 18f + (wrappedBrLines.size * 11f) + 8f
+            }
+
+            if (cursorY + pixBoxHeight + 10f > FOOTER_LIMIT_Y) {
+                drawPageFooter(canvas, pageNumber, metaPaint)
+                document.finishPage(page)
+                pageNumber++
+                page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+                canvas = page.canvas
+                cursorY = 32f
+            }
+
+            val rect = RectF(MARGIN_X, cursorY, PAGE_WIDTH - MARGIN_X, cursorY + pixBoxHeight)
+            fillPaint.color = Color.parseColor("#ECFDF5")
+            canvas.drawRoundRect(rect, 8f, 8f, fillPaint)
+            canvas.drawRoundRect(rect, 8f, 8f, strokePaint)
+
+            var py = cursorY + 18f
+            canvas.drawText("PAGAMENTO VIA PIX", MARGIN_X + 12f, py, pixTitlePaint)
+            py += 14f
+
+            if (hasPixKey) {
+                canvas.drawText("Chave Pix: ${billing.pixKey}", MARGIN_X + 12f, py, cellBoldPaint)
+                py += 14f
+            }
+            if (billing.beneficiaryName.isNotBlank()) {
+                canvas.drawText("Recebedor: ${billing.beneficiaryName}", MARGIN_X + 12f, py, cellPaint)
+                py += 13f
+            }
+            if (wrappedBrLines.isNotEmpty()) {
+                py += 4f
+                canvas.drawText("Pix Copia e Cola (cole no app do seu banco — valor exato já preenchido):", MARGIN_X + 12f, py, metaPaint)
+                py += 12f
+                wrappedBrLines.forEach { line ->
+                    canvas.drawText(line, MARGIN_X + 12f, py, pixCodePaint)
+                    py += 11f
+                }
+            }
+        }
+
+        drawPageFooter(canvas, pageNumber, metaPaint)
+        document.finishPage(page)
+    }
+
+    private fun wrapMonoText(text: String, paint: Paint, maxWidth: Float): List<String> {
+        if (text.isEmpty()) return emptyList()
+        val lines = mutableListOf<String>()
+        var start = 0
+        while (start < text.length) {
+            var end = text.length
+            while (end > start + 1 && paint.measureText(text, start, end) > maxWidth) {
+                end--
+            }
+            lines += text.substring(start, end)
+            start = end
+        }
+        return lines
     }
 
     private fun drawMetricBlock(

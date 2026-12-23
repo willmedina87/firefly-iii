@@ -117,8 +117,8 @@ fun DashboardScreen(
                 it.account.type == AccountType.CASH
             )
     }
-    val monthIncomeCount = uiState.monthTransactions.count { it.transaction.type == TransactionType.INCOME }
-    val monthExpenseCount = uiState.monthTransactions.count { it.transaction.type == TransactionType.EXPENSE }
+    val monthIncomeCount = uiState.monthTransactions.count { !it.isExcludedFromBudget && it.transaction.type == TransactionType.INCOME }
+    val monthExpenseCount = uiState.monthTransactions.count { !it.isExcludedFromBudget && it.transaction.type == TransactionType.EXPENSE }
 
     LazyColumn(
         modifier = modifier
@@ -911,21 +911,36 @@ private fun AccountMiniCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 AccountBrandBadge(account = acc, size = 36.dp)
-                Text(
-                    text = if (isCard) {
-                        val f = acc.closingDay?.let { "F.$it" }
-                        val v = acc.dueDay?.let { "V.$it" }
-                        listOfNotNull(f, v).joinToString(" • ").ifEmpty { "Cartão" }
-                    } else {
-                        "Ativo"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (isCard && acc.excludeFromBudget) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = colors.warningContainer
+                    ) {
+                        Text(
+                            text = "Terceiro",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onWarningContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = if (isCard) {
+                            val f = acc.closingDay?.let { "F.$it" }
+                            val v = acc.dueDay?.let { "V.$it" }
+                            listOfNotNull(f, v).joinToString(" • ").ifEmpty { "Cartão" }
+                        } else {
+                            "Ativo"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = acc.name,
+                    text = if (isCard && acc.cardLast4.isNotBlank()) "${acc.name} • ${acc.cardLast4}" else acc.name,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

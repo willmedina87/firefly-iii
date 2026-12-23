@@ -54,7 +54,12 @@ data class BackupAccount(
     val creditLimitCents: Long,
     val closingDay: Int? = null,
     val dueDay: Int? = null,
-    val cardBrand: String = CardBrand.NONE.name
+    val cardBrand: String = CardBrand.NONE.name,
+    val excludeFromBudget: Boolean = false,
+    val cardLast4: String = "",
+    val billingPixKey: String = "",
+    val billingBeneficiaryName: String = "",
+    val billingHolderName: String = ""
 )
 
 @Serializable
@@ -253,9 +258,24 @@ object DataPortabilityManager {
             exportedAt = BrazilianFormatters.formatNowTimestampBr(),
             accounts = accounts.map {
                 BackupAccount(
-                    it.id, it.name, it.type.name, it.initialBalanceCents, it.colorHex,
-                    it.iconKey, it.institution, it.active, it.sortOrder,
-                    it.creditLimitCents, it.closingDay, it.dueDay, it.cardBrand.name
+                    id = it.id,
+                    name = it.name,
+                    type = it.type.name,
+                    initialBalanceCents = it.initialBalanceCents,
+                    colorHex = it.colorHex,
+                    iconKey = it.iconKey,
+                    institution = it.institution,
+                    active = it.active,
+                    sortOrder = it.sortOrder,
+                    creditLimitCents = it.creditLimitCents,
+                    closingDay = it.closingDay,
+                    dueDay = it.dueDay,
+                    cardBrand = it.cardBrand.name,
+                    excludeFromBudget = it.excludeFromBudget,
+                    cardLast4 = it.cardLast4,
+                    billingPixKey = it.billingPixKey,
+                    billingBeneficiaryName = it.billingBeneficiaryName,
+                    billingHolderName = it.billingHolderName
                 )
             },
             categories = categories.map {
@@ -336,7 +356,12 @@ object DataPortabilityManager {
                     creditLimitCents = it.creditLimitCents,
                     closingDay = it.closingDay,
                     dueDay = it.dueDay,
-                    cardBrand = CardBrand.entries.firstOrNull { b -> b.name == it.cardBrand } ?: CardBrand.NONE
+                    cardBrand = CardBrand.entries.firstOrNull { b -> b.name == it.cardBrand } ?: CardBrand.NONE,
+                    excludeFromBudget = it.excludeFromBudget,
+                    cardLast4 = it.cardLast4,
+                    billingPixKey = it.billingPixKey,
+                    billingBeneficiaryName = it.billingBeneficiaryName,
+                    billingHolderName = it.billingHolderName
                 )
             },
             categories = payload.categories.map {

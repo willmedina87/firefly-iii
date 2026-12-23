@@ -517,6 +517,13 @@ fun TransactionRowItem(
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
+                    if (item.isExcludedFromBudget) {
+                        MiniTagPill(
+                            label = "Terceiro",
+                            background = colors.warningContainer,
+                            contentColor = colors.onWarningContainer
+                        )
+                    }
                     item.tags.take(2).forEach { tag ->
                         MiniTagPill(
                             label = "#$tag",

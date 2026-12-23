@@ -518,4 +518,85 @@ class JuliusCoreUnitTest {
         assertEquals("Maria Silva", pix.description)
         assertEquals(TransactionType.EXPENSE, pix.type)
     }
+
+    @Test
+    fun pixBrCodeGenerator_buildsValidEmvPayloadWithDeterministicCrc16() {
+        val payload = com.example.util.PixBrCodeGenerator.generatePayload(
+            pixKey = "willmedina87@gmail.com",
+            beneficiaryName = "Willian Medina",
+            amountCents = 15240L,
+            city = "BRASIL",
+            txId = "FAT202612"
+        )!!
+        assertTrue(payload.startsWith("000201"))
+        assertTrue(payload.contains("br.gov.bcb.pix"))
+        assertTrue(payload.contains("willmedina87@gmail.com"))
+        assertTrue(payload.contains("5303986"))
+        assertTrue(payload.contains("5406152.40"))
+        assertTrue(payload.contains("5802BR"))
+        assertTrue(payload.contains("5914WILLIAN MEDINA"))
+        assertTrue(payload.contains("6006BRASIL"))
+        assertTrue(payload.contains("6304"))
+        // Verify CRC16-CCITT matches the trailing 4 hex chars
+        val bodyWithoutCrc = payload.dropLast(4)
+        val expectedCrc = com.example.util.PixBrCodeGenerator.computeCrc16Ccitt(bodyWithoutCrc)
+        assertEquals(expectedCrc, payload.takeLast(4))
+
+        // Blank Pix key returns null
+        assertEquals(
+            null,
+            com.example.util.PixBrCodeGenerator.generatePayload(
+                pixKey = "   ",
+                beneficiaryName = "Willian",
+                amountCents = 1000L
+            )
+        )
+    }
+
+    @Test
+    fun notificationParser_routesByCardLast4BeforePreferredAndRules() {
+        val nubank = NotificationSourceRegistry.findByKey("nubank")!!
+        val mainCard = AccountEntity(
+            id = 10L,
+            name = "Nubank Principal",
+            type = AccountType.CREDIT_CARD,
+            cardBrand = CardBrand.NUBANK,
+            cardLast4 = "4001",
+            excludeFromBudget = false
+        )
+        val thirdPartyCard = AccountEntity(
+            id = 20L,
+            name = "Nubank Adicional Mãe",
+            type = AccountType.CREDIT_CARD,
+            cardBrand = CardBrand.NUBANK,
+            cardLast4 = "4406",
+            excludeFromBudget = true,
+            billingPixKey = "12345678901",
+            billingHolderName = "Maria"
+        )
+        val learnedRule = com.example.data.model.MerchantRuleEntity(
+            id = 1L,
+            normalizedPattern = "restaurante bom gosto",
+            displayPattern = "Restaurante Bom Gosto",
+            categoryId = 5L,
+            accountId = mainCard.id
+        )
+
+        val captured = BrazilianNotificationParser.buildCapturedEntity(
+            source = nubank,
+            sourcePackage = "com.nu.production",
+            rawTitle = "Compra no crédito aprovada",
+            rawBody = "Compra de R$ 44,00 APROVADA em RESTAURANTE BOM GOSTO para o cartão com final 4406.",
+            accounts = listOf(mainCard, thirdPartyCard),
+            categories = emptyList(),
+            preferredAccountId = mainCard.id,
+            learnedRules = listOf(learnedRule)
+        )!!
+
+        // Mesmo com preferredAccountId e regra aprendida apontando para mainCard, final 4406 roteia para thirdPartyCard
+        assertEquals(thirdPartyCard.id, captured.suggestedAccountId)
+        assertEquals("Restaurante Bom Gosto", captured.parsedDescription)
+        assertEquals(4400L, captured.parsedAmountCents)
+    }
 }
+

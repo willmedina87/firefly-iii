@@ -61,11 +61,15 @@ class BillReminderWorker(
         )
         val urgentExpenses = (realTxs + projected)
             .filter { tx ->
-                tx.type == TransactionType.EXPENSE && !tx.isSettled && run {
-                    val isCard = accountsById[tx.sourceAccountId]?.type == AccountType.CREDIT_CARD
-                    val eff = if (isCard) tx.dueEpochDay else tx.epochDay
-                    eff in (today - 30L)..(today + 1L)
-                }
+                val acc = accountsById[tx.sourceAccountId]
+                acc?.excludeFromBudget != true &&
+                    tx.type == TransactionType.EXPENSE &&
+                    !tx.isSettled &&
+                    run {
+                        val isCard = acc?.type == AccountType.CREDIT_CARD
+                        val eff = if (isCard) tx.dueEpochDay else tx.epochDay
+                        eff in (today - 30L)..(today + 1L)
+                    }
             }
             .sortedBy { tx ->
                 val isCard = accountsById[tx.sourceAccountId]?.type == AccountType.CREDIT_CARD

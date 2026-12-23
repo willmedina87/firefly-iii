@@ -262,7 +262,12 @@ object CloudEntityMapper {
         "creditLimitCents" to a.creditLimitCents,
         "closingDay" to a.closingDay?.toLong(),
         "dueDay" to a.dueDay?.toLong(),
-        "cardBrand" to a.cardBrand.name
+        "cardBrand" to a.cardBrand.name,
+        "excludeFromBudget" to a.excludeFromBudget,
+        "cardLast4" to a.cardLast4,
+        "billingPixKey" to a.billingPixKey,
+        "billingBeneficiaryName" to a.billingBeneficiaryName,
+        "billingHolderName" to a.billingHolderName
     )
 
     fun categoryPayload(c: CategoryEntity): Map<String, Any?> = mapOf(
@@ -367,7 +372,12 @@ object CloudEntityMapper {
             creditLimitCents = p.long("creditLimitCents", 0L),
             closingDay = p.optInt("closingDay"),
             dueDay = p.optInt("dueDay"),
-            cardBrand = enumValues<CardBrand>().firstOrNull { it.name == p.str("cardBrand") } ?: CardBrand.NONE
+            cardBrand = enumValues<CardBrand>().firstOrNull { it.name == p.str("cardBrand") } ?: CardBrand.NONE,
+            excludeFromBudget = p.bool("excludeFromBudget", false),
+            cardLast4 = p.str("cardLast4", ""),
+            billingPixKey = p.str("billingPixKey", ""),
+            billingBeneficiaryName = p.str("billingBeneficiaryName", ""),
+            billingHolderName = p.str("billingHolderName", "")
         )
     }
 

@@ -17,7 +17,12 @@ data class AccountEntity(
     val creditLimitCents: Long = 0L,
     val closingDay: Int? = null,
     val dueDay: Int? = null,
-    val cardBrand: CardBrand = CardBrand.NONE
+    val cardBrand: CardBrand = CardBrand.NONE,
+    val excludeFromBudget: Boolean = false,
+    val cardLast4: String = "",
+    val billingPixKey: String = "",
+    val billingBeneficiaryName: String = "",
+    val billingHolderName: String = ""
 )
 
 @Entity(tableName = "categories")

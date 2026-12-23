@@ -344,7 +344,8 @@ class FireflyViewModel(
                 budgetName = tx.budgetId?.let { budgetMap[it]?.name },
                 tags = BrazilianFormatters.parseTagsCsv(tx.tagsCsv),
                 isCreditCard = sourceAcc?.type == AccountType.CREDIT_CARD,
-                sourceCardBrand = sourceAcc?.cardBrand ?: CardBrand.NONE
+                sourceCardBrand = sourceAcc?.cardBrand ?: CardBrand.NONE,
+                isExcludedFromBudget = sourceAcc?.excludeFromBudget == true
             )
         }
 
@@ -352,24 +353,27 @@ class FireflyViewModel(
             val d = if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay
             d in monthStart..monthEnd
         }
-        val monthIncome = monthTxDisplays
+        val budgetMonthTxDisplays = monthTxDisplays.filter { !it.isExcludedFromBudget }
+        val monthIncome = budgetMonthTxDisplays
             .filter { it.transaction.type == TransactionType.INCOME }
             .sumOf { it.transaction.amountCents }
-        val monthExpense = monthTxDisplays
+        val monthExpense = budgetMonthTxDisplays
             .filter { it.transaction.type == TransactionType.EXPENSE }
             .sumOf { it.transaction.amountCents }
         val monthNet = monthIncome - monthExpense
-        val monthSettledIncome = monthTxDisplays
+        val monthSettledIncome = budgetMonthTxDisplays
             .filter { it.transaction.type == TransactionType.INCOME && it.transaction.isSettled }
             .sumOf { it.transaction.amountCents }
-        val monthSettledExpense = monthTxDisplays
+        val monthSettledExpense = budgetMonthTxDisplays
             .filter { it.transaction.type == TransactionType.EXPENSE && it.transaction.isSettled }
             .sumOf { it.transaction.amountCents }
         val monthSettledNet = monthSettledIncome - monthSettledExpense
 
         val prevMonthTxs = allTxDisplays.filter {
-            val d = if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay
-            d in prevStart..prevEnd
+            !it.isExcludedFromBudget && run {
+                val d = if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay
+                d in prevStart..prevEnd
+            }
         }
         val prevMonthIncome = prevMonthTxs
             .filter { it.transaction.type == TransactionType.INCOME }
@@ -393,10 +397,13 @@ class FireflyViewModel(
 
         val upcomingDueExpenses = allTxDisplays
             .filter { item ->
-                item.transaction.type == TransactionType.EXPENSE && !item.transaction.isSettled && run {
-                    val eff = if (item.isCreditCard) item.transaction.dueEpochDay else item.transaction.epochDay
-                    eff in (today - 30L)..(today + 5L)
-                }
+                !item.isExcludedFromBudget &&
+                    item.transaction.type == TransactionType.EXPENSE &&
+                    !item.transaction.isSettled &&
+                    run {
+                        val eff = if (item.isCreditCard) item.transaction.dueEpochDay else item.transaction.epochDay
+                        eff in (today - 30L)..(today + 5L)
+                    }
             }
             .sortedBy { if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay }
 
@@ -415,7 +422,7 @@ class FireflyViewModel(
         }
 
         val budgetProgressList = core.budgets.map { budget ->
-            val spent = monthTxDisplays
+            val spent = budgetMonthTxDisplays
                 .filter { txDisp ->
                     txDisp.transaction.type == TransactionType.EXPENSE && (
                         txDisp.transaction.budgetId == budget.id ||
@@ -504,6 +511,9 @@ class FireflyViewModel(
             type = null
         )
         val reportFiltered = applyUnifiedFilter(allTxDisplays, reportCriteria)
+            .let { list ->
+                if (rf.accountId == null) list.filter { !it.isExcludedFromBudget } else list
+            }
         val reportExpenses = reportFiltered.filter { it.transaction.type == TransactionType.EXPENSE }
         val reportIncomes = reportFiltered.filter { it.transaction.type == TransactionType.INCOME }
 

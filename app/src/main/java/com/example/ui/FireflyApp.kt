@@ -793,7 +793,9 @@ fun FireflyApp(
     }
 
     inspectingFlowType?.let { flowType ->
-        val flowTransactions = uiState.monthTransactions.filter { it.transaction.type == flowType }
+        val flowTransactions = uiState.monthTransactions.filter {
+            !it.isExcludedFromBudget && it.transaction.type == flowType
+        }
         MonthlyFlowBreakdownSheet(
             type = flowType,
             yearMonth = uiState.selectedYearMonth,
@@ -926,6 +928,26 @@ fun FireflyApp(
                     )
                     inspectingAccountId = null
                 },
+                onSaveBillingPdf = { request ->
+                    pendingPdfSaveRequest = request
+                    createPdfLauncher.launch(FireflyPdfExporter.suggestedFileName(request.template))
+                },
+                onShareBillingPdf = { request ->
+                    coroutineScope.launch {
+                        val shareResult = withContext(Dispatchers.IO) {
+                            runCatching { FireflyPdfExporter.createShareIntent(context, request) }
+                        }
+                        shareResult.onSuccess { intent ->
+                            runCatching { context.startActivity(intent) }
+                                .onFailure {
+                                    viewModel.showMessage("Nenhum aplicativo disponível para compartilhar PDF.")
+                                }
+                        }.onFailure {
+                            viewModel.showMessage("Erro ao gerar PDF: ${it.localizedMessage ?: "tente novamente"}")
+                        }
+                    }
+                },
+                onShowMessage = viewModel::showMessage,
                 onOpenFullLedger = {
                     inspectingAccountId = null
                     viewModel.updateFilter {

@@ -33,6 +33,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -85,6 +86,11 @@ fun AccountEditorDialog(
     }
     var closingDayText by remember { mutableStateOf(initial?.closingDay?.toString() ?: "") }
     var dueDayText by remember { mutableStateOf(initial?.dueDay?.toString() ?: "") }
+    var cardLast4 by remember { mutableStateOf(initial?.cardLast4 ?: "") }
+    var excludeFromBudget by remember { mutableStateOf(initial?.excludeFromBudget ?: false) }
+    var billingPixKey by remember { mutableStateOf(initial?.billingPixKey ?: "") }
+    var billingBeneficiaryName by remember { mutableStateOf(initial?.billingBeneficiaryName ?: "") }
+    var billingHolderName by remember { mutableStateOf(initial?.billingHolderName ?: "") }
     var initialBalanceText by remember {
         mutableStateOf(
             if (initial == null || initial.initialBalanceCents == 0L) "" else BrazilianFormatters.centsToInputText(initial.initialBalanceCents)
@@ -244,6 +250,92 @@ fun AccountEditorDialog(
                                 .testTag("card_due_day_input")
                         )
                     }
+
+                    OutlinedTextField(
+                        value = cardLast4,
+                        onValueChange = { cardLast4 = it.filter(Char::isDigit).take(4); error = null },
+                        label = { Text("Final do cartão (4 dígitos, opcional)") },
+                        placeholder = { Text("Ex: 4406") },
+                        supportingText = { Text("Usado para associar notificações do banco automaticamente") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("card_last4_input")
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = "Cartão de terceiro",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = "Não somar na Economia Mensal, Orçamentos nem Relatórios gerais",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = excludeFromBudget,
+                                    onCheckedChange = { excludeFromBudget = it },
+                                    modifier = Modifier.testTag("card_exclude_budget_switch")
+                                )
+                            }
+
+                            if (excludeFromBudget || billingPixKey.isNotBlank()) {
+                                OutlinedTextField(
+                                    value = billingHolderName,
+                                    onValueChange = { billingHolderName = it },
+                                    label = { Text("Titular / Devedor (opcional)") },
+                                    placeholder = { Text("Ex: Maria Silva") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("card_holder_name_input")
+                                )
+                                OutlinedTextField(
+                                    value = billingPixKey,
+                                    onValueChange = { billingPixKey = it },
+                                    label = { Text("Chave Pix de cobrança (opcional)") },
+                                    placeholder = { Text("CPF, e-mail, celular ou chave aleatória") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("card_pix_key_input")
+                                )
+                                OutlinedTextField(
+                                    value = billingBeneficiaryName,
+                                    onValueChange = { billingBeneficiaryName = it },
+                                    label = { Text("Nome do recebedor Pix (opcional)") },
+                                    placeholder = { Text("Seu nome como aparece no Pix") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("card_pix_beneficiary_input")
+                                )
+                            }
+                        }
+                    }
                 } else {
                     OutlinedTextField(
                         value = initialBalanceText,
@@ -283,6 +375,7 @@ fun AccountEditorDialog(
                     } else 0L
                     val closeDay = if (type == AccountType.CREDIT_CARD && closingDayText.isNotBlank()) closingDayText.toIntOrNull() else null
                     val dueDay = if (type == AccountType.CREDIT_CARD && dueDayText.isNotBlank()) dueDayText.toIntOrNull() else null
+                    val cleanLast4 = if (type == AccountType.CREDIT_CARD) cardLast4.filter(Char::isDigit).take(4) else ""
 
                     when {
                         name.trim().isEmpty() -> error = "Informe o nome da conta ou cartão."
@@ -293,6 +386,8 @@ fun AccountEditorDialog(
                         dueDay != null && dueDay !in 1..31 -> error = "Dia de vencimento deve ser entre 1 e 31."
                         type == AccountType.CREDIT_CARD && (closeDay == null || dueDay == null) ->
                             error = "Informe o dia de fechamento e o dia de vencimento da fatura."
+                        cleanLast4.isNotEmpty() && cleanLast4.length != 4 ->
+                            error = "Informe exatamente 4 dígitos para o final do cartão (ou deixe em branco)."
                         else -> {
                             val iconKey = when (type) {
                                 AccountType.CHECKING_PIX -> "pix"
@@ -315,7 +410,12 @@ fun AccountEditorDialog(
                                     creditLimitCents = limitCents,
                                     closingDay = closeDay,
                                     dueDay = dueDay,
-                                    cardBrand = if (type == AccountType.CREDIT_CARD) cardBrand else CardBrand.NONE
+                                    cardBrand = if (type == AccountType.CREDIT_CARD) cardBrand else CardBrand.NONE,
+                                    excludeFromBudget = if (type == AccountType.CREDIT_CARD) excludeFromBudget else false,
+                                    cardLast4 = cleanLast4,
+                                    billingPixKey = if (type == AccountType.CREDIT_CARD) billingPixKey.trim() else "",
+                                    billingBeneficiaryName = if (type == AccountType.CREDIT_CARD) billingBeneficiaryName.trim() else "",
+                                    billingHolderName = if (type == AccountType.CREDIT_CARD) billingHolderName.trim() else ""
                                 )
                             )
                         }

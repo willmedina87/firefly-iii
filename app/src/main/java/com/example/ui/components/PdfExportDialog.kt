@@ -113,7 +113,7 @@ fun PdfExportDialog(
     }
 
     val effectiveType = when (template) {
-        PdfReportTemplate.EXPENSES -> TransactionType.EXPENSE
+        PdfReportTemplate.EXPENSES, PdfReportTemplate.CARD_BILLING -> TransactionType.EXPENSE
         PdfReportTemplate.INCOMES -> TransactionType.INCOME
         PdfReportTemplate.STATEMENT -> null
     }
@@ -143,7 +143,7 @@ fun PdfExportDialog(
 
     val accentColor = when (template) {
         PdfReportTemplate.EXPENSES -> ExpenseCoral
-        PdfReportTemplate.INCOMES -> IncomeGreen
+        PdfReportTemplate.INCOMES, PdfReportTemplate.CARD_BILLING -> IncomeGreen
         PdfReportTemplate.STATEMENT -> TransferBlue
     }
 
@@ -256,14 +256,21 @@ fun PdfExportDialog(
                 ) {
                     // Model selector
                     Text("Modelo do PDF", style = MaterialTheme.typography.labelLarge)
+                    val selectableTemplates = remember {
+                        listOf(
+                            PdfReportTemplate.EXPENSES,
+                            PdfReportTemplate.INCOMES,
+                            PdfReportTemplate.STATEMENT
+                        )
+                    }
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        PdfReportTemplate.entries.forEachIndexed { idx, tpl ->
+                        selectableTemplates.forEachIndexed { idx, tpl ->
                             SegmentedButton(
                                 selected = template == tpl,
                                 onClick = { template = tpl },
                                 shape = SegmentedButtonDefaults.itemShape(
                                     index = idx,
-                                    count = PdfReportTemplate.entries.size
+                                    count = selectableTemplates.size
                                 ),
                                 modifier = Modifier.testTag("pdf_template_${tpl.name.lowercase()}")
                             ) {
@@ -272,6 +279,7 @@ fun PdfExportDialog(
                                         PdfReportTemplate.EXPENSES -> "Despesas"
                                         PdfReportTemplate.INCOMES -> "Receitas"
                                         PdfReportTemplate.STATEMENT -> "Extrato"
+                                        PdfReportTemplate.CARD_BILLING -> "Cobrança"
                                     },
                                     maxLines = 1
                                 )

@@ -1,30 +1,29 @@
 # Julius — Controle Financeiro Pessoal (Android)
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.2.1-0B6E53)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.3.0-0B6E53)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-0B6E53?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
-![Room](https://img.shields.io/badge/Room-SQLite%20v5-4285F4?logo=sqlite&logoColor=white)
+![Room](https://img.shields.io/badge/Room-SQLite%20v6-4285F4?logo=sqlite&logoColor=white)
 ![Firebase](https://img.shields.io/badge/Firebase-Auth%20%2B%20Firestore-FFCA28?logo=firebase&logoColor=black)
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-APK%20Automatizado-2088FF?logo=githubactions&logoColor=white)
 
-**Julius** é um aplicativo Android nativo de gestão financeira pessoal feito 100% em **Português do Brasil (`pt-BR`)**, com moeda **Real Brasileiro (`R$`)**, datas no padrão **`DD/MM/AAAA`**, arquitetura **offline-first** (Room SQLite), **sincronização em tempo real entre dispositivos** via Firebase (ou uso **100% offline**), **projeção automática de receitas e despesas fixas/parceladas**, **captura inteligente de notificações bancárias e SMS**, **gestão de faturas de cartão**, **bloqueio por biometria/PIN** e **backup/importação em CSV, JSON, OFX e PDF**.
+**Julius** é um aplicativo Android nativo de gestão financeira pessoal feito 100% em **Português do Brasil (`pt-BR`)**, com moeda **Real Brasileiro (`R$`)**, datas no padrão **`DD/MM/AAAA`**, arquitetura **offline-first** (Room SQLite), **sincronização em tempo real entre dispositivos** via Firebase (ou uso **100% offline**), **projeção automática de receitas e despesas fixas/parceladas**, **cartões adicionais/de terceiros com fatura PDF + Pix Copia e Cola (BR Code)**, **captura inteligente de notificações bancárias e SMS**, **bloqueio por biometria/PIN** e **backup/importação em CSV, JSON, OFX e PDF**.
 
 ---
 
-## Novidades (`1.2.x`)
+## Novidades (`1.3.0`)
 
-- **Extração Inteligente do Estabelecimento nas Notificações (`1.2.1`)**: extrai o nome real do estabelecimento em todos os 12 bancos + SMS (em vez de títulos genéricos como *"Compra no crédito aprovada"*), limpa ruídos de maquininha/duplicações (`Uber UBER * PENDING` → `Uber`, `RAIA DROGASIL SA` → `Raia Drogasil`), adiciona automaticamente a tag **`#finalXXXX`** para diferenciar cartões físicos/virtuais e reprocessa a fila pendente ao abrir o app.
-- **Lançamentos Fixos Projetados em Todos os Meses Futuros**: ao registrar uma despesa ou receita como **Fixa** (mensal por padrão, ou semanal/bimestral/trimestral/anual em *Mais detalhes*), ela passa a constar automaticamente como **Prevista** em todos os meses futuros sob demanda — sem retroagir para meses anteriores e sem inflar o banco ou o Firestore.
-- **Edição e Exclusão em 3 Escopos (Fixas e Parceladas)**: ao editar qualquer campo (valor real, data, conta, categoria, descrição) ou excluir um lançamento Fixo ou Parcelado, escolha entre:
-  1. **Somente neste mês** (altera/pula apenas aquela ocorrência);
-  2. **Neste mês e nos próximos** (atualiza/encerra daqui em diante, preservando o histórico passado);
-  3. **Todos os registros** (aplica inclusive nos meses anteriores, mantendo o status de pagamento).
-- **Fluxo Unificado (Fim da Duplicidade)**: `Mais → Recorr.` e `Planejar → Contas a Pagar` foram unificados nos **Lançamentos Fixos**, com migração automática de registros antigos. O alerta do Painel e os lembretes diários agora monitoram **todas as despesas pendentes vencendo ou atrasadas**.
-- **Regra Clara de Saldos**: **Economia Mensal** soma efetivadas + pendentes/previstas (estimativa completa do mês, com linha *"Efetivado até agora"*), enquanto **Conta Corrente e Carteira** contabiliza **apenas lançamentos efetivados**.
-- **Filtros Rápidos `Fixas` e `Parceladas`**: novos chips no topo do Extrato (e atalho no menu lateral) para localizar séries em 1 toque.
-- **Base Arquitetural para IA (`com.example.ai`)**: contrato agnóstico (`FinancialAiProvider` + `FinancialContextSnapshot` em JSON com níveis de privacidade) pronto para plugar **Firebase AI Logic (Gemini)** ou **API Key própria (Gemini/OpenAI)** para análises, inferências e sugestões futuras.
-- **Painel & Navegação (`1.1.x`)**: **Economia Mensal** com composição clicável de Receitas/Despesas, contêiner dedicado **Conta Corrente e Carteira**, **menu lateral expansivo** ao clicar no ícone do app, **Modo Escuro**, **Modo Privacidade ("Olho Mágico")**, fontes multi-peso, **Faturas de Cartão** (12 bancos BR), **Orçamentos por Categoria**, **Relatórios interativos**, **Notificações inteligentes com regras aprendidas**, **Biometria/PIN**, **Modo Offline**, **CSV/JSON/OFX/PDF** e **App Shortcuts**.
+- **Cartões de Terceiro / Adicionais Fora do Orçamento (`1.3.0`)**: marque qualquer cartão de crédito como **Cartão de terceiro** em *Mais → Contas* para que seus gastos **não entrem** na **Economia Mensal**, **Orçamentos**, **Alertas de vencimento** nem **Relatórios gerais** (continuando visíveis no Extrato com o selo `Terceiro` e ao filtrar especificamente pelo cartão).
+- **Fatura de Cobrança em PDF + Pix Copia e Cola (`BR Code`) (`1.3.0`)**: dentro da fatura do cartão, gere um **PDF limpo de cobrança** com titular/devedor, vencimento, lista detalhada de compras, total a pagar e bloco **Pagamento via Pix** com **Chave Pix** + código oficial **Pix Copia e Cola (EMVCo / Banco Central com valor exato e CRC16)** — com botões para copiar a Chave ou o Copia e Cola em 1 toque, salvar o PDF ou enviar direto no WhatsApp com a mensagem pronta.
+- **Quitação sem Debitar sua Conta (`Pago por terceiro`)**: ao clicar em **Pagar Fatura** de um cartão de terceiro, a opção *Pago por terceiro (não debitar minha conta)* já vem ativada por padrão, quitando os lançamentos sem mexer no saldo da sua conta corrente.
+- **Roteamento Automático por Final do Cartão (`cardLast4`)**: informe os 4 últimos dígitos do cartão (ex.: `4406`) para que notificações bancárias sejam associadas automaticamente ao cartão adicional correspondente.
+
+### Destaques Anteriores (`1.2.x` & `1.1.x`)
+
+- **Extração Inteligente do Estabelecimento nas Notificações (`1.2.1`)**: extrai o nome real do estabelecimento em todos os 12 bancos + SMS, limpa ruídos de maquininha/duplicações (`Uber UBER * PENDING` → `Uber`, `RAIA DROGASIL SA` → `Raia Drogasil`), adiciona a tag `#finalXXXX` e reprocessa a fila pendente ao abrir o app.
+- **Lançamentos Fixos Projetados & Edição em 3 Escopos (`1.2.0`)**: projeção ilimitada sob demanda em meses futuros, edição/exclusão em 3 escopos (*Somente neste mês*, *Neste mês e nos próximos*, *Todos os registros*), fluxo unificado e contrato agnóstico para IA (`com.example.ai`).
+- **Painel & Navegação (`1.1.x`)**: **Economia Mensal** com composição clicável de Receitas/Despesas, contêiner dedicado **Conta Corrente e Carteira**, **menu lateral expansivo** no ícone do app, **Modo Escuro**, **Modo Privacidade ("Olho Mágico")**, **Orçamentos por Categoria**, **Relatórios interativos**, **Biometria/PIN**, **Modo Offline**, **CSV/JSON/OFX/PDF** e **App Shortcuts**.
 
 ---
 

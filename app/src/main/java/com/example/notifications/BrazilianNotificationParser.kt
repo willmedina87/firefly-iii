@@ -299,10 +299,15 @@ object BrazilianNotificationParser {
                 )
         }
 
+        val last4AccountId = parsed.cardLast4?.let { last4 ->
+            accounts.firstOrNull { acc ->
+                acc.active && acc.type == AccountType.CREDIT_CARD && acc.cardLast4.trim() == last4
+            }?.id
+        }
         val ruleAccountId = matchedRule?.accountId?.takeIf { id -> accounts.any { it.id == id } }
         val ruleCategoryId = matchedRule?.categoryId?.takeIf { id -> categories.any { it.id == id } }
 
-        val suggestedAccountId = ruleAccountId ?: suggestAccountId(
+        val suggestedAccountId = last4AccountId ?: ruleAccountId ?: suggestAccountId(
             source = source,
             parsed = parsed,
             accounts = accounts,
@@ -398,6 +403,11 @@ object BrazilianNotificationParser {
         accounts: List<AccountEntity>,
         preferredAccountId: Long?
     ): Long? {
+        parsed.cardLast4?.let { last4 ->
+            accounts.firstOrNull { acc ->
+                acc.active && acc.type == AccountType.CREDIT_CARD && acc.cardLast4.trim() == last4
+            }?.let { return it.id }
+        }
         if (preferredAccountId != null && accounts.any { it.id == preferredAccountId }) {
             return preferredAccountId
         }

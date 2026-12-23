@@ -48,7 +48,8 @@ enum class SettlementFilter(val labelPt: String) {
 enum class PdfReportTemplate(val labelPt: String, val filePrefix: String) {
     EXPENSES("Despesas", "Despesas"),
     INCOMES("Receitas", "Receitas"),
-    STATEMENT("Extrato / Cartão", "Extrato")
+    STATEMENT("Extrato / Cartão", "Extrato"),
+    CARD_BILLING("Fatura de Cobrança", "Cobranca")
 }
 
 enum class CategoryScope(val labelPt: String) {
