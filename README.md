@@ -27,29 +27,67 @@
 
 ---
 
-## Capturas de Tela
+## Capturas de Tela — *Obsidiana & Champanhe* (`v1.4.0`)
 
 <table>
   <tr>
     <td align="center">
-      <img src="docs/screenshots/01-inicio.jpg" width="200" alt="Tela Inicial do Julius" />
+      <img src="docs/screenshots/01-inicio.jpg" width="190" alt="Tela Inicial Obsidiana e Champanhe do Julius" />
       <br />
       <strong>Início (Painel)</strong>
+      <br />
+      <sub>Economia mensal &amp; saldos</sub>
     </td>
     <td align="center">
-      <img src="docs/screenshots/02-extrato-calendario.jpg" width="200" alt="Extrato e Calendário Brasileiro" />
+      <img src="docs/screenshots/02-extrato-calendario.jpg" width="190" alt="Extrato e Calendário do Julius" />
       <br />
-      <strong>Extrato & Calendário</strong>
+      <strong>Extrato &amp; Calendário</strong>
+      <br />
+      <sub>Fixas, parceladas &amp; terceiro</sub>
     </td>
     <td align="center">
-      <img src="docs/screenshots/03-relatorios.jpg" width="200" alt="Relatórios Gráficos e PDF" />
+      <img src="docs/screenshots/03-fatura-pix-terceiro.jpg" width="190" alt="Fatura de Cartão de Terceiro com Pix Copia e Cola" />
       <br />
-      <strong>Relatórios & PDF</strong>
+      <strong>Fatura PDF &amp; Pix</strong>
+      <br />
+      <sub>Cobrança BR Code (terceiro)</sub>
     </td>
     <td align="center">
-      <img src="docs/screenshots/04-notificacoes-sync.jpg" width="200" alt="Notificações Bancárias e Sincronização" />
+      <img src="docs/screenshots/04-planejar-orcamentos.jpg" width="190" alt="Orçamentos por Categoria e Cofrinhos" />
       <br />
-      <strong>Notificações & Nuvem</strong>
+      <strong>Planejar</strong>
+      <br />
+      <sub>Orçamentos &amp; cofrinhos</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/05-relatorios.jpg" width="190" alt="Relatórios Gráficos e Exportação PDF" />
+      <br />
+      <strong>Relatórios &amp; PDF</strong>
+      <br />
+      <sub>Barras, rosca &amp; comparativo</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/06-novo-lancamento.jpg" width="190" alt="Formulário de Novo Lançamento com 3 Escopos" />
+      <br />
+      <strong>Novo Lançamento</strong>
+      <br />
+      <sub>Edição em 3 escopos</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/07-notificacoes-sync.jpg" width="190" alt="Notificações Bancárias Inteligentes e Sincronização" />
+      <br />
+      <strong>Notificações &amp; Sync</strong>
+      <br />
+      <sub>Estabelecimento &amp; #finalXXXX</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/08-menu-ajustes.jpg" width="190" alt="Menu Lateral Expansivo e Ajustes" />
+      <br />
+      <strong>Menu &amp; Ajustes</strong>
+      <br />
+      <sub>Tema, privacidade &amp; backup</sub>
     </td>
   </tr>
 </table>
@@ -222,21 +260,22 @@ O APK gerado ficará em `app/build/outputs/apk/release/app-release.apk`.
 
 - **Linguagem & UI**: Kotlin `2.4.21` + Jetpack Compose + Material Design 3 (edge-to-edge, Dark Mode, menu lateral expansivo e layout adaptativo).
 - **Arquitetura**: MVVM com `ViewModel`, `StateFlow` (cálculo de estado e projeção sob demanda em `Dispatchers.Default`) e Navigation Compose tipada (`@Serializable`).
-- **Persistência Local**: Room Database `2.7.0` (SQLite, **schema v5** com migrações `MIGRATION_1_2` a `MIGRATION_4_5`) + KSP e `AppPreferences` (`SharedPreferences`).
+- **Persistência Local**: Room Database `2.7.0` (SQLite, **schema v6** com migrações `MIGRATION_1_2` a `MIGRATION_5_6`) + KSP e `AppPreferences` (`SharedPreferences`, tema escuro *Obsidiana & Champanhe* como padrão).
 - **Motor de Séries Fixas e Parceladas**: `SeriesProjectionEngine` projeta séries fixas ilimitadamente sob demanda sem inflar o banco/Firestore, com edição e exclusão em 3 escopos (`ONLY_THIS`, `THIS_AND_FOLLOWING`, `ALL`).
+- **Cobrança Pix BR Code (`PixBrCodeGenerator`)**: gerador oficial EMVCo / Banco Central do payload *Pix Copia e Cola* com valor exato e checksum CRC16-CCITT integrado às faturas de cartão em PDF (`CARD_BILLING`).
 - **Camada Preparada para IA (`com.example.ai`)**: contrato agnóstico (`FinancialAiProvider`) + `FinancialContextBuilder` (JSON estruturado com privacidade `AGGREGATED_ONLY` ou `DETAILED_TRANSACTIONS`) pronto para plugar Firebase AI Logic (Gemini) ou BYOK (Gemini/OpenAI).
 - **Nuvem & Autenticação**: Firebase BOM `34.1.0` (Authentication + Cloud Firestore) e Jetpack Credential Manager `1.5.0` (Google Sign-In).
 - **Segurança & Background**: AndroidX Biometric `1.1.0` (`BiometricPrompt`) e WorkManager `2.10.0` (lembretes diários de despesas pendentes e fixas).
-- **Notificações**: `NotificationListenerService` + parser dedicado para padrões bancários brasileiros e regras aprendidas por estabelecimento.
+- **Notificações**: `NotificationListenerService` + parser dedicado para padrões bancários brasileiros, roteamento automático por `cardLast4` e regras aprendidas por estabelecimento.
 - **Relatórios & Portabilidade**: gráficos nativos interativos em Compose Canvas, exportação PDF (`FileProvider`), CSV, JSON e importador OFX/CSV.
-- **Tipografia Local**: *Plus Jakarta Sans*, *Inter* e *JetBrains Mono* (4 pesos cada, 12 `.ttf` empacotados no APK).
-- **Testes**: JUnit `4.13.2` (10 testes unitários cobrindo divisão de parcelas, projeção de séries fixas, saldos efetivados × economia mensal, vencimento de cartão, parser + regras aprendidas, CSV/JSON/OFX e contexto de IA).
+- **Tipografia Local**: *Plus Jakarta Sans* (com números tabulares `tnum`), *Inter* e *JetBrains Mono* (4 pesos cada, 12 `.ttf` empacotados no APK).
+- **Testes**: JUnit `4.13.2` (12 testes unitários cobrindo divisão de parcelas, projeção de séries fixas, saldos efetivados × economia mensal, vencimento de cartão, parser + regras aprendidas, roteamento por `final XXXX`, Pix BR Code/CRC16, CSV/JSON/OFX e contexto de IA).
 
 ### Estrutura do Projeto
 ```text
 ├── .github/workflows/
 │   └── build-apk.yml                    # Pipeline de build e publicação do Julius-APK
-├── docs/screenshots/                    # Capturas de tela exibidas neste README
+├── docs/screenshots/                    # 8 capturas de tela Obsidiana & Champanhe exibidas neste README
 ├── firestore.rules                      # Regras de segurança zero-trust do Firestore
 └── app/src/
     ├── main/
@@ -244,18 +283,19 @@ O APK gerado ficará em `app/build/outputs/apk/release/app-release.apk`.
     │   │   ├── ai/                      # Contrato agnóstico de IA (FinancialAiProvider, ContextSnapshot)
     │   │   ├── data/
     │   │   │   ├── cloud/               # Auth Google, erros e sync Firestore
-    │   │   │   ├── local/               # AppPreferences, DAOs e Room Database (v5)
+    │   │   │   ├── local/               # AppPreferences, DAOs e Room Database (v6)
     │   │   │   ├── model/               # Entidades, enums (12 marcas de cartão, SeriesEditScope) e domínio
     │   │   │   └── repository/          # Repositório offline-first unificado + CRUD em 3 escopos
-    │   │   ├── notifications/           # Listener, parser BR, registro e BillReminderWorker
+    │   │   ├── notifications/           # Listener, parser BR, roteamento cardLast4 e BillReminderWorker
     │   │   ├── ui/
-    │   │   │   ├── components/          # Drawer de Ajustes, Composição Receitas/Despesas, 3-escopos, Fatura, Sync, PDF
+    │   │   │   ├── components/          # Drawer de Ajustes, Composição, 3-escopos, Fatura PDF/Pix, Sync, PDF
     │   │   │   ├── screens/             # Auth, Início, Extrato, Planejar, Relatórios e Mais
-    │   │   │   └── theme/               # Paleta clara/escura, tipografia multi-peso e formas M3
-    │   │   └── util/                    # SeriesProjectionEngine, Formatadores BRL, PDF e DataPortabilityManager
+    │   │   │   └── theme/               # Paleta Obsidiana & Champanhe / Porcelana, tipografia tabular e formas M3
+    │   │   └── util/                    # SeriesProjectionEngine, PixBrCodeGenerator, Formatadores BRL, PDF e JSON/OFX
     │   └── res/
+    │       ├── drawable/                # ic_julius_monogram.xml, ícone adaptativo e logos bancários
     │       ├── font/                    # 12 arquivos .ttf (Regular/Medium/SemiBold/Bold)
     │       └── xml/                     # file_paths.xml e shortcuts.xml (App Shortcuts)
     └── test/java/com/example/
-        └── JuliusCoreUnitTest.kt        # Testes unitários JVM das regras centrais (10 testes)
+        └── JuliusCoreUnitTest.kt        # Testes unitários JVM das regras centrais (12 testes)
 ```
