@@ -25,7 +25,12 @@ data class JuliusSemanticColors(
     val transferSoft: Color,
     val warning: Color,
     val warningContainer: Color,
-    val onWarningContainer: Color
+    val onWarningContainer: Color,
+    val champagne: Color = ChampagneGold,
+    val champagneLight: Color = ChampagneLight,
+    val champagneDeep: Color = ChampagneDeep,
+    val hairline: Color = ObsidianHairline,
+    val isDark: Boolean = true
 )
 
 private val LightSemanticColors = JuliusSemanticColors(
@@ -35,9 +40,14 @@ private val LightSemanticColors = JuliusSemanticColors(
     expenseSoft = ExpenseCoralSoft,
     transfer = TransferBlue,
     transferSoft = TransferBlueSoft,
-    warning = FireflyAmber,
+    warning = ChampagneBronze,
     warningContainer = FireflyAmberContainer,
-    onWarningContainer = OnFireflyAmberContainer
+    onWarningContainer = OnFireflyAmberContainer,
+    champagne = ChampagneBronze,
+    champagneLight = ChampagneGold,
+    champagneDeep = Color(0xFF6B4E1B),
+    hairline = PorcelainHairline,
+    isDark = false
 )
 
 private val DarkSemanticColors = JuliusSemanticColors(
@@ -47,39 +57,44 @@ private val DarkSemanticColors = JuliusSemanticColors(
     expenseSoft = DarkExpenseCoralSoft,
     transfer = DarkTransferBlue,
     transferSoft = DarkTransferBlueSoft,
-    warning = FireflyAmberLight,
+    warning = ChampagneGold,
     warningContainer = DarkAmberContainer,
-    onWarningContainer = DarkOnAmberContainer
+    onWarningContainer = DarkOnAmberContainer,
+    champagne = ChampagneGold,
+    champagneLight = ChampagneLight,
+    champagneDeep = ChampagneDeep,
+    hairline = ObsidianHairline,
+    isDark = true
 )
 
-val LocalJuliusColors = staticCompositionLocalOf { LightSemanticColors }
+val LocalJuliusColors = staticCompositionLocalOf { DarkSemanticColors }
 val LocalHideAmounts = compositionLocalOf { false }
 
 private val FireflyLightColorScheme = lightColorScheme(
-    primary = EmeraldPrimary,
+    primary = ChampagneBronze,
     onPrimary = Color.White,
     primaryContainer = EmeraldContainer,
     onPrimaryContainer = OnEmeraldContainer,
-    secondary = Color(0xFF1E5B4C),
+    secondary = SlateInk,
     onSecondary = Color.White,
-    secondaryContainer = SurfaceVariantSoft,
+    secondaryContainer = PorcelainSurfaceVariant,
     onSecondaryContainer = SlateInk,
-    tertiary = FireflyAmber,
-    onTertiary = Color.White,
+    tertiary = ChampagneGold,
+    onTertiary = Color(0xFF1A1408),
     tertiaryContainer = FireflyAmberContainer,
     onTertiaryContainer = OnFireflyAmberContainer,
-    background = SurfaceBackground,
+    background = PorcelainBg,
     onBackground = SlateInk,
-    surface = SurfaceCard,
+    surface = PorcelainSurface,
     onSurface = SlateInk,
-    surfaceVariant = SurfaceVariantSoft,
+    surfaceVariant = PorcelainSurfaceVariant,
     onSurfaceVariant = SlateSecondary,
-    surfaceContainerLowest = SurfaceCard,
-    surfaceContainerLow = Color(0xFFF9FBFA),
-    surfaceContainer = Color(0xFFF1F5F3),
-    surfaceContainerHigh = Color(0xFFE9EFEC),
-    outline = Color(0xFFCBD5E1),
-    outlineVariant = OutlineSubtle,
+    surfaceContainerLowest = PorcelainSurface,
+    surfaceContainerLow = Color(0xFFFAFBFD),
+    surfaceContainer = Color(0xFFF1F3F8),
+    surfaceContainerHigh = Color(0xFFE8ECF4),
+    outline = PorcelainOutline,
+    outlineVariant = PorcelainHairline,
     error = ExpenseCoral,
     onError = Color.White,
     errorContainer = ExpenseCoralSoft,
@@ -87,41 +102,41 @@ private val FireflyLightColorScheme = lightColorScheme(
 )
 
 private val FireflyDarkColorScheme = darkColorScheme(
-    primary = DarkEmeraldPrimary,
+    primary = ChampagneGold,
     onPrimary = DarkOnEmerald,
     primaryContainer = DarkEmeraldContainer,
     onPrimaryContainer = DarkOnEmeraldContainer,
-    secondary = Color(0xFF6EE7B7),
+    secondary = ChampagneLight,
     onSecondary = DarkOnEmerald,
-    secondaryContainer = DarkSurfaceVariant,
+    secondaryContainer = ObsidianSurfaceVariant,
     onSecondaryContainer = DarkTextPrimary,
-    tertiary = FireflyAmberLight,
-    onTertiary = Color(0xFF2B1902),
+    tertiary = ChampagneLight,
+    onTertiary = Color(0xFF1F180A),
     tertiaryContainer = DarkAmberContainer,
     onTertiaryContainer = DarkOnAmberContainer,
-    background = DarkBackground,
+    background = ObsidianBg,
     onBackground = DarkTextPrimary,
-    surface = DarkSurface,
+    surface = ObsidianSurface,
     onSurface = DarkTextPrimary,
-    surfaceVariant = DarkSurfaceVariant,
+    surfaceVariant = ObsidianSurfaceVariant,
     onSurfaceVariant = DarkTextSecondary,
-    surfaceContainerLowest = Color(0xFF090F0D),
-    surfaceContainerLow = DarkSurface,
-    surfaceContainer = Color(0xFF172420),
-    surfaceContainerHigh = Color(0xFF1E2F2A),
-    outline = DarkOutline,
-    outlineVariant = DarkOutlineVariant,
+    surfaceContainerLowest = Color(0xFF07090C),
+    surfaceContainerLow = ObsidianSurface,
+    surfaceContainer = ObsidianSurfaceElevated,
+    surfaceContainerHigh = Color(0xFF202736),
+    outline = ObsidianHairline,
+    outlineVariant = ObsidianHairlineSubtle,
     error = DarkExpenseCoral,
-    onError = Color(0xFF450A0A),
+    onError = Color(0xFF3A0C0F),
     errorContainer = DarkErrorContainer,
     onErrorContainer = DarkOnErrorContainer
 )
 
 val FireflyShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp)
 )
 
 @Composable
@@ -133,7 +148,7 @@ fun shouldUseDarkTheme(themeMode: ThemeMode): Boolean = when (themeMode) {
 
 @Composable
 fun FireflyBrasilTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themeMode: ThemeMode = ThemeMode.DARK,
     hideAmounts: Boolean = false,
     content: @Composable () -> Unit
 ) {

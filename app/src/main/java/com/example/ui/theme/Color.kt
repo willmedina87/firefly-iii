@@ -2,65 +2,91 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val EmeraldPrimary = Color(0xFF0B6E53)
-val EmeraldDark = Color(0xFF064E3B)
-val EmeraldBright = Color(0xFF10B981)
-val EmeraldContainer = Color(0xFFD6F5E8)
-val OnEmeraldContainer = Color(0xFF063B2C)
+// --- Obsidiana & Champanhe (Private Banking Signature Palette) ---
+val ChampagneGold = Color(0xFFD4AF6A)
+val ChampagneLight = Color(0xFFEED297)
+val ChampagneDeep = Color(0xFFA68240)
+val ChampagneBronze = Color(0xFF8C6828)
 
-val FireflyAmber = Color(0xFFD97706)
-val FireflyAmberLight = Color(0xFFF59E0B)
-val FireflyAmberContainer = Color(0xFFFEF3C7)
-val OnFireflyAmberContainer = Color(0xFF78350F)
+val ObsidianBg = Color(0xFF0A0C10)
+val ObsidianSurface = Color(0xFF131720)
+val ObsidianSurfaceElevated = Color(0xFF191F2B)
+val ObsidianSurfaceVariant = Color(0xFF1C2230)
+val ObsidianHeroTop = Color(0xFF1B212E)
+val ObsidianHeroMid = Color(0xFF131720)
+val ObsidianHeroBottom = Color(0xFF0D1016)
+val ObsidianHairline = Color(0xFF272E3D)
+val ObsidianHairlineSubtle = Color(0xFF1E2430)
 
-val SlateInk = Color(0xFF0F172A)
-val SlateSecondary = Color(0xFF475569)
-val SlateSubtle = Color(0xFF64748B)
-val SurfaceBackground = Color(0xFFF6F8F7)
-val SurfaceCard = Color(0xFFFFFFFF)
-val SurfaceVariantSoft = Color(0xFFEDF2F0)
-val OutlineSubtle = Color(0xFFE2E8F0)
+val DarkTextPrimary = Color(0xFFF3F5F8)
+val DarkTextSecondary = Color(0xFF9AA4B4)
 
-// Dark theme tokens (OLED-friendly deep emerald-slate palette)
-val DarkEmeraldPrimary = Color(0xFF34D399)
-val DarkOnEmerald = Color(0xFF042F24)
-val DarkEmeraldContainer = Color(0xFF0B4635)
-val DarkOnEmeraldContainer = Color(0xFFA7F3D0)
-val DarkBackground = Color(0xFF0B1210)
-val DarkSurface = Color(0xFF131E1B)
-val DarkSurfaceVariant = Color(0xFF1B2B26)
-val DarkOutline = Color(0xFF2B3F38)
-val DarkOutlineVariant = Color(0xFF22332D)
-val DarkTextPrimary = Color(0xFFECF4F1)
-val DarkTextSecondary = Color(0xFF9FB5AC)
-val DarkAmberContainer = Color(0xFF3B2808)
-val DarkOnAmberContainer = Color(0xFFFDE68A)
-val DarkErrorContainer = Color(0xFF45161A)
-val DarkOnErrorContainer = Color(0xFFFECACA)
+// --- Complementary Porcelain & Champagne (Light Theme) ---
+val PorcelainBg = Color(0xFFF5F6F9)
+val PorcelainSurface = Color(0xFFFFFFFF)
+val PorcelainSurfaceVariant = Color(0xFFECEFF5)
+val PorcelainOutline = Color(0xFFD4DAE6)
+val PorcelainHairline = Color(0xFFE2E6F0)
+val SlateInk = Color(0xFF11151E)
+val SlateSecondary = Color(0xFF4B5568)
+val SlateSubtle = Color(0xFF6B7588)
 
-val IncomeGreen = Color(0xFF059669)
-val IncomeGreenSoft = Color(0xFFECFDF5)
-val ExpenseCoral = Color(0xFFDC2626)
-val ExpenseCoralSoft = Color(0xFFFEF2F2)
-val TransferBlue = Color(0xFF2563EB)
-val TransferBlueSoft = Color(0xFFEFF6FF)
+// --- Backward-compatible Brand Aliases mapped to Private Banking tokens ---
+val EmeraldPrimary = ChampagneBronze
+val EmeraldDark = Color(0xFF12161F)
+val EmeraldBright = ChampagneGold
+val EmeraldContainer = Color(0xFFF6ECDA)
+val OnEmeraldContainer = Color(0xFF3E2C0B)
 
-val DarkIncomeGreen = Color(0xFF34D399)
-val DarkIncomeGreenSoft = Color(0xFF0D2E23)
-val DarkExpenseCoral = Color(0xFFF87171)
-val DarkExpenseCoralSoft = Color(0xFF3B181A)
-val DarkTransferBlue = Color(0xFF60A5FA)
-val DarkTransferBlueSoft = Color(0xFF15253D)
+val FireflyAmber = ChampagneGold
+val FireflyAmberLight = ChampagneLight
+val FireflyAmberContainer = Color(0xFFF8EEDB)
+val OnFireflyAmberContainer = Color(0xFF5D4315)
+
+val SurfaceBackground = PorcelainBg
+val SurfaceCard = PorcelainSurface
+val SurfaceVariantSoft = PorcelainSurfaceVariant
+val OutlineSubtle = PorcelainHairline
+
+// Dark theme tokens
+val DarkEmeraldPrimary = ChampagneGold
+val DarkOnEmerald = Color(0xFF14110B)
+val DarkEmeraldContainer = Color(0xFF2B2416)
+val DarkOnEmeraldContainer = ChampagneLight
+val DarkBackground = ObsidianBg
+val DarkSurface = ObsidianSurface
+val DarkSurfaceVariant = ObsidianSurfaceVariant
+val DarkOutline = ObsidianHairline
+val DarkOutlineVariant = ObsidianHairlineSubtle
+val DarkAmberContainer = Color(0xFF2A2213)
+val DarkOnAmberContainer = ChampagneLight
+val DarkErrorContainer = Color(0xFF33151A)
+val DarkOnErrorContainer = Color(0xFFFCA5A5)
+
+// Semantic financial colors (refined, muted, high contrast)
+val IncomeGreen = Color(0xFF16805B)
+val IncomeGreenSoft = Color(0xFFE9F7F1)
+val ExpenseCoral = Color(0xFFC94444)
+val ExpenseCoralSoft = Color(0xFFFDF0F0)
+val TransferBlue = Color(0xFF3266B5)
+val TransferBlueSoft = Color(0xFFEEF4FC)
+
+val DarkIncomeGreen = Color(0xFF52C992)
+val DarkIncomeGreenSoft = Color(0xFF10241C)
+val DarkExpenseCoral = Color(0xFFE86C6C)
+val DarkExpenseCoralSoft = Color(0xFF2B1518)
+val DarkTransferBlue = Color(0xFF70A5F0)
+val DarkTransferBlueSoft = Color(0xFF142136)
 
 val PresetColorPalette: List<Long> = listOf(
-    0xFF0B6E53,
-    0xFF059669,
-    0xFF0284C7,
-    0xFF2563EB,
-    0xFF6D28D9,
-    0xFFDB2777,
-    0xFFDC2626,
-    0xFFEA580C,
-    0xFFD97706,
-    0xFF0D9488
+    0xFFD4AF6A, // Champanhe
+    0xFF52C992, // Esmeralda Sóbrio
+    0xFF5B8DEF, // Safira
+    0xFF8B7AE8, // Ametista
+    0xFFE86C6C, // Coral Refinado
+    0xFFE59A54, // Cobre
+    0xFF4FB3B3, // Petróleo
+    0xFFC778A8, // Borgonha Suave
+    0xFF8C9BAE, // Platina
+    0xFFA68240  // Ouro Escovado
 )

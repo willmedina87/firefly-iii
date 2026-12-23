@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,18 +23,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.EventRepeat
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material.icons.outlined.MonetizationOn
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -79,12 +80,14 @@ import com.example.ui.components.PendingNotificationsBanner
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TransactionRowItem
 import com.example.ui.components.formatBrlRespectingPrivacy
-import com.example.ui.theme.EmeraldBright
-import com.example.ui.theme.EmeraldDark
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.FireflyAmberLight
+import com.example.ui.theme.ChampagneDeep
+import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.ChampagneLight
 import com.example.ui.theme.LocalHideAmounts
 import com.example.ui.theme.LocalJuliusColors
+import com.example.ui.theme.ObsidianHeroBottom
+import com.example.ui.theme.ObsidianHeroMid
+import com.example.ui.theme.ObsidianHeroTop
 import com.example.util.BrazilianFormatters
 
 @Composable
@@ -143,52 +146,33 @@ fun DashboardScreen(
                         .padding(end = 6.dp, top = 2.dp, bottom = 2.dp)
                         .testTag("dashboard_app_icon_menu")
                 ) {
-                    Box(modifier = Modifier.size(44.dp)) {
-                        Image(
-                            painter = painterResource(id = R.drawable.julius_savings_icon_1797959727486),
-                            contentDescription = "Abrir menu de ajustes do Julius",
-                            modifier = Modifier
-                                .size(40.dp)
-                                .align(Alignment.TopStart)
-                                .clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.background),
-                            modifier = Modifier
-                                .size(18.dp)
-                                .align(Alignment.BottomEnd)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Menu,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_julius_monogram),
+                        contentDescription = "Abrir menu de ajustes do Julius",
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Fit
+                    )
+                    Spacer(modifier = Modifier.width(11.dp))
                     Column {
                         Text(
                             text = "Julius",
                             style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         val syncSubtitle = when {
                             uiState.cloudSyncStatus.isSharedWithPartner ->
-                                "Real (R$) • Compartilhado (${uiState.cloudSyncStatus.memberUids.size} aparelhos)"
+                                "Compartilhado • ${uiState.cloudSyncStatus.memberUids.size} aparelhos"
                             uiState.cloudSyncStatus.isConnected ->
-                                "Real (R$) • Nuvem sincronizada"
+                                "Nuvem sincronizada"
                             else ->
-                                "Finanças pessoais • Real (R$)"
+                                "Finanças pessoais • R$"
                         }
                         Text(
                             text = syncSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -197,36 +181,49 @@ fun DashboardScreen(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     IconButton(
                         onClick = onToggleHideAmounts,
                         modifier = Modifier.testTag("privacy_mode_toggle")
                     ) {
                         Icon(
-                            imageVector = if (hideAmounts) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            imageVector = if (hideAmounts) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                             contentDescription = if (hideAmounts) "Mostrar valores" else "Ocultar valores",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(999.dp))
                             .clickable(onClick = onOpenSync)
                             .testTag("dashboard_sync_badge")
                     ) {
-                        Text(
-                            text = if (uiState.cloudSyncStatus.isSharedWithPartner) {
-                                "${uiState.cloudSyncStatus.memberUids.size} sync"
-                            } else {
-                                "Sincronizar"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Sync,
+                                contentDescription = null,
+                                tint = if (uiState.cloudSyncStatus.isConnected) colors.champagne else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (uiState.cloudSyncStatus.isSharedWithPartner) {
+                                    "${uiState.cloudSyncStatus.memberUids.size} sync"
+                                } else {
+                                    "Sync"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -285,8 +282,8 @@ fun DashboardScreen(
             ) {
                 QuickActionTile(
                     label = "Despesa",
-                    icon = Icons.Filled.ArrowDownward,
-                    tint = colors.expense,
+                    icon = Icons.Outlined.MonetizationOn,
+                    tint = colors.champagne,
                     onClick = { onQuickNewTransaction(TransactionType.EXPENSE) },
                     modifier = Modifier
                         .weight(1f)
@@ -294,8 +291,8 @@ fun DashboardScreen(
                 )
                 QuickActionTile(
                     label = "Receita",
-                    icon = Icons.Filled.ArrowUpward,
-                    tint = colors.income,
+                    icon = Icons.Outlined.AddCircleOutline,
+                    tint = colors.champagne,
                     onClick = { onQuickNewTransaction(TransactionType.INCOME) },
                     modifier = Modifier
                         .weight(1f)
@@ -303,8 +300,8 @@ fun DashboardScreen(
                 )
                 QuickActionTile(
                     label = "Transferir",
-                    icon = Icons.Filled.SwapHoriz,
-                    tint = colors.transfer,
+                    icon = Icons.Outlined.SwapHoriz,
+                    tint = colors.champagne,
                     onClick = { onQuickNewTransaction(TransactionType.TRANSFER) },
                     modifier = Modifier
                         .weight(1f)
@@ -312,8 +309,8 @@ fun DashboardScreen(
                 )
                 QuickActionTile(
                     label = "Contas",
-                    icon = Icons.Filled.Tune,
-                    tint = MaterialTheme.colorScheme.primary,
+                    icon = Icons.Outlined.CreditCard,
+                    tint = colors.champagne,
                     onClick = onOpenAccounts,
                     modifier = Modifier
                         .weight(1f)
@@ -358,7 +355,7 @@ fun DashboardScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Filled.NotificationsActive,
+                                imageVector = Icons.Outlined.NotificationsActive,
                                 contentDescription = null,
                                 tint = colors.warning,
                                 modifier = Modifier.size(20.dp)
@@ -453,15 +450,16 @@ fun DashboardScreen(
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                .clip(CircleShape)
+                                .background(colors.champagne.copy(alpha = 0.12f))
+                                .border(1.dp, colors.champagne.copy(alpha = 0.28f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Savings,
+                                imageVector = Icons.Outlined.Savings,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
+                                tint = colors.champagne,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
@@ -538,74 +536,85 @@ private fun MonthlySavingsHeroCard(
         else -> "Saldo zerado"
     }
 
+    val heroShape = RoundedCornerShape(24.dp)
+    val rimBrush = Brush.linearGradient(
+        colors = listOf(
+            ChampagneLight.copy(alpha = 0.78f),
+            ChampagneDeep.copy(alpha = 0.32f),
+            ChampagneGold.copy(alpha = 0.72f)
+        )
+    )
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(heroShape)
             .background(
                 brush = Brush.linearGradient(
-                    colors = listOf(EmeraldPrimary, EmeraldDark)
+                    colors = listOf(ObsidianHeroTop, ObsidianHeroMid, ObsidianHeroBottom)
                 )
             )
+            .border(width = 1.2.dp, brush = rimBrush, shape = heroShape)
             .drawBehind {
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(FireflyAmberLight.copy(alpha = 0.28f), Color.Transparent),
-                        center = Offset(size.width * 0.88f, size.height * 0.16f),
-                        radius = size.width * 0.42f
+                        colors = listOf(ChampagneGold.copy(alpha = 0.14f), Color.Transparent),
+                        center = Offset(size.width * 0.52f, size.height * 0.04f),
+                        radius = size.width * 0.55f
                     ),
-                    radius = size.width * 0.42f,
-                    center = Offset(size.width * 0.88f, size.height * 0.16f)
+                    radius = size.width * 0.55f,
+                    center = Offset(size.width * 0.52f, size.height * 0.04f)
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(EmeraldBright.copy(alpha = 0.18f), Color.Transparent),
-                        center = Offset(size.width * 0.12f, size.height * 0.92f),
-                        radius = size.width * 0.36f
+                        colors = listOf(Color(0xFF475A78).copy(alpha = 0.16f), Color.Transparent),
+                        center = Offset(size.width * 0.88f, size.height * 0.28f),
+                        radius = size.width * 0.44f
                     ),
-                    radius = size.width * 0.36f,
-                    center = Offset(size.width * 0.12f, size.height * 0.92f)
+                    radius = size.width * 0.44f,
+                    center = Offset(size.width * 0.88f, size.height * 0.28f)
                 )
             }
             .padding(20.dp)
             .testTag("dashboard_monthly_savings_card")
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Economia Mensal",
+                    text = "Economia mensal",
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White.copy(alpha = 0.88f)
+                    color = Color(0xFFB6C0D0)
                 )
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = 0.16f)
+                    color = ChampagneGold.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.34f))
                 ) {
                     Text(
                         text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                        color = ChampagneLight,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BrlAmountText(
                     cents = monthlySavingsCents,
-                    color = Color.White,
-                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp),
+                    color = Color(0xFFF6F8FB),
+                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, letterSpacing = (-0.6).sp),
                     fontWeight = FontWeight.Bold
                 )
                 if (settledNetCents != monthlySavingsCents) {
                     Text(
                         text = "Efetivado até agora: ${formatBrlRespectingPrivacy(settledNetCents)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.78f)
+                        color = Color(0xFF9AA4B4)
                     )
                 }
             }
@@ -618,7 +627,8 @@ private fun MonthlySavingsHeroCard(
                     label = "Receitas",
                     count = incomeCount,
                     amountCents = monthIncomeCents,
-                    dotColor = Color(0xFF6EE7B7),
+                    amountColor = Color(0xFF52C992),
+                    showPlusSign = true,
                     onClick = onIncomeClick,
                     modifier = Modifier
                         .weight(1f)
@@ -628,7 +638,8 @@ private fun MonthlySavingsHeroCard(
                     label = "Despesas",
                     count = expenseCount,
                     amountCents = monthExpenseCents,
-                    dotColor = Color(0xFFFCA5A5),
+                    amountColor = Color(0xFFE86C6C),
+                    isExpense = true,
                     onClick = onExpenseClick,
                     modifier = Modifier
                         .weight(1f)
@@ -644,16 +655,20 @@ private fun HeroFlowPill(
     label: String,
     count: Int,
     amountCents: Long,
-    dotColor: Color,
+    amountColor: Color,
+    showPlusSign: Boolean = false,
+    isExpense: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val displayCents = if (isExpense && amountCents > 0L) -amountCents else amountCents
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.14f)
+        color = Color.White.copy(alpha = 0.055f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.11f))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -664,32 +679,25 @@ private fun HeroFlowPill(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (count > 0) "$label ($count)" else label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.88f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = if (count > 0) "$label ($count)" else label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFA8B3C5),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     contentDescription = "Ver composição de $label",
-                    tint = Color.White.copy(alpha = 0.8f),
-                    modifier = Modifier.size(16.dp)
+                    tint = Color.White.copy(alpha = 0.45f),
+                    modifier = Modifier.size(15.dp)
                 )
             }
             BrlAmountText(
-                cents = amountCents,
-                color = Color.White,
+                cents = displayCents,
+                showPlusSign = showPlusSign,
+                color = amountColor,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -729,16 +737,17 @@ private fun LiquidAccountsSummaryCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.champagne.copy(alpha = 0.12f))
+                            .border(1.dp, colors.champagne.copy(alpha = 0.28f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.AccountBalanceWallet,
+                            imageVector = Icons.Outlined.AccountBalanceWallet,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                            tint = colors.champagne,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     Column {
@@ -842,35 +851,36 @@ private fun QuickActionTile(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+            modifier = Modifier.padding(vertical = 13.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(tint.copy(alpha = 0.14f)),
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(tint.copy(alpha = 0.12f))
+                    .border(1.dp, tint.copy(alpha = 0.28f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
                     tint = tint,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -886,20 +896,19 @@ private fun AccountMiniCard(
     val colors = LocalJuliusColors.current
     val acc = item.account
     val isCard = acc.type == AccountType.CREDIT_CARD
-    val accent = Color(acc.colorHex)
     val usageRatio = if (isCard && acc.creditLimitCents > 0L) {
         (item.usedCreditCents.toFloat() / acc.creditLimitCents.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
     Surface(
         modifier = Modifier
-            .width(if (isCard) 206.dp else 176.dp)
+            .width(if (isCard) 208.dp else 178.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("dashboard_account_card_${acc.id}"),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -910,18 +919,19 @@ private fun AccountMiniCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                AccountBrandBadge(account = acc, size = 36.dp)
+                AccountBrandBadge(account = acc, size = 34.dp)
                 if (isCard && acc.excludeFromBudget) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = colors.warningContainer
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.warningContainer,
+                        border = BorderStroke(1.dp, colors.champagne.copy(alpha = 0.35f))
                     ) {
                         Text(
                             text = "Terceiro",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.onWarningContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
                 } else {
@@ -948,7 +958,7 @@ private fun AccountMiniCard(
                 if (isCard) {
                     BrlAmountText(
                         cents = item.currentInvoiceCents,
-                        color = if (item.currentInvoiceCents > 0L) colors.expense else MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleMedium
                     )
                     if (acc.creditLimitCents > 0L) {
@@ -964,9 +974,9 @@ private fun AccountMiniCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 4.dp)
-                                .height(5.dp)
+                                .height(4.dp)
                                 .clip(RoundedCornerShape(999.dp)),
-                            color = if (usageRatio >= 0.85f) colors.expense else accent,
+                            color = if (usageRatio >= 0.85f) colors.expense else colors.champagne,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             strokeCap = StrokeCap.Round
                         )

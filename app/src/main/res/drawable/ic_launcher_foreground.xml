@@ -1,8 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/julius_savings_icon_1797959727486"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle inner champagne hairline frame inside adaptive icon safe zone -->
+    <path
+        android:pathData="M34,24 L74,24 C79.523,24 84,28.477 84,34 L84,74 C84,79.523 79.523,84 74,84 L34,84 C28.477,84 24,79.523 24,74 L24,34 C24,28.477 28.477,24 34,24 Z"
+        android:fillColor="#00000000"
+        android:strokeWidth="1.4"
+        android:strokeAlpha="0.45">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="24"
+                android:startY="24"
+                android:endX="84"
+                android:endY="84"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#F4DFA8" />
+                <item android:offset="0.5" android:color="#7B6439" />
+                <item android:offset="1.0" android:color="#D4AF6A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Geometric brushed-champagne monogram "J" -->
+    <path
+        android:pathData="M45.5,35.5 L64.5,35.5 L64.5,58.8 C64.5,68.2 58.3,73.8 49.6,73.8 C43.9,73.8 39.4,71.3 37.4,67.3 L42.1,64.2 C43.5,66.7 46.2,68.3 49.4,68.3 C55.0,68.3 58.6,64.7 58.6,58.4 L58.6,41.2 L45.5,41.2 Z"
+        android:fillColor="#00000000"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="37"
+                android:startY="35"
+                android:endX="66"
+                android:endY="74"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#F6E3B2" />
+                <item android:offset="0.5" android:color="#D4AF6A" />
+                <item android:offset="1.0" android:color="#A47E3E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

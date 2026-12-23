@@ -115,12 +115,12 @@ fun JuliusSettingsDrawerSheet(
                     .padding(horizontal = 4.dp, vertical = 4.dp)
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.julius_savings_icon_1797959727486),
+                    painter = painterResource(id = R.drawable.ic_julius_monogram),
                     contentDescription = stringResource(R.string.cd_app_logo),
                     modifier = Modifier
                         .size(46.dp)
                         .clip(RoundedCornerShape(14.dp)),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Fit
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {

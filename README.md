@@ -1,6 +1,6 @@
 # Julius — Controle Financeiro Pessoal (Android)
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.3.0-0B6E53)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.4.0-D4AF6A?labelColor=0A0C10)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-0B6E53?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
@@ -8,22 +8,22 @@
 ![Firebase](https://img.shields.io/badge/Firebase-Auth%20%2B%20Firestore-FFCA28?logo=firebase&logoColor=black)
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-APK%20Automatizado-2088FF?logo=githubactions&logoColor=white)
 
-**Julius** é um aplicativo Android nativo de gestão financeira pessoal feito 100% em **Português do Brasil (`pt-BR`)**, com moeda **Real Brasileiro (`R$`)**, datas no padrão **`DD/MM/AAAA`**, arquitetura **offline-first** (Room SQLite), **sincronização em tempo real entre dispositivos** via Firebase (ou uso **100% offline**), **projeção automática de receitas e despesas fixas/parceladas**, **cartões adicionais/de terceiros com fatura PDF + Pix Copia e Cola (BR Code)**, **captura inteligente de notificações bancárias e SMS**, **bloqueio por biometria/PIN** e **backup/importação em CSV, JSON, OFX e PDF**.
+**Julius** é um aplicativo Android nativo de gestão financeira pessoal feito 100% em **Português do Brasil (`pt-BR`)**, com moeda **Real Brasileiro (`R$`)**, datas no padrão **`DD/MM/AAAA`**, estética **Private Banking (*Obsidiana & Champanhe*)**, arquitetura **offline-first** (Room SQLite), **sincronização em tempo real entre dispositivos** via Firebase (ou uso **100% offline**), **projeção automática de receitas e despesas fixas/parceladas**, **cartões adicionais/de terceiros com fatura PDF + Pix Copia e Cola (BR Code)**, **captura inteligente de notificações bancárias e SMS**, **bloqueio por biometria/PIN** e **backup/importação em CSV, JSON, OFX e PDF**.
 
 ---
 
-## Novidades (`1.3.0`)
+## Novidades (`1.4.0`)
 
-- **Cartões de Terceiro / Adicionais Fora do Orçamento (`1.3.0`)**: marque qualquer cartão de crédito como **Cartão de terceiro** em *Mais → Contas* para que seus gastos **não entrem** na **Economia Mensal**, **Orçamentos**, **Alertas de vencimento** nem **Relatórios gerais** (continuando visíveis no Extrato com o selo `Terceiro` e ao filtrar especificamente pelo cartão).
-- **Fatura de Cobrança em PDF + Pix Copia e Cola (`BR Code`) (`1.3.0`)**: dentro da fatura do cartão, gere um **PDF limpo de cobrança** com titular/devedor, vencimento, lista detalhada de compras, total a pagar e bloco **Pagamento via Pix** com **Chave Pix** + código oficial **Pix Copia e Cola (EMVCo / Banco Central com valor exato e CRC16)** — com botões para copiar a Chave ou o Copia e Cola em 1 toque, salvar o PDF ou enviar direto no WhatsApp com a mensagem pronta.
-- **Quitação sem Debitar sua Conta (`Pago por terceiro`)**: ao clicar em **Pagar Fatura** de um cartão de terceiro, a opção *Pago por terceiro (não debitar minha conta)* já vem ativada por padrão, quitando os lançamentos sem mexer no saldo da sua conta corrente.
-- **Roteamento Automático por Final do Cartão (`cardLast4`)**: informe os 4 últimos dígitos do cartão (ex.: `4406`) para que notificações bancárias sejam associadas automaticamente ao cartão adicional correspondente.
+- **Repaginação Visual *Obsidiana & Champanhe* (Private Banking)**: nova identidade visual escura em obsidiana profundo (`#0A0C10`) com superfícies grafite acetinadas, bordas luminosas ultrafinas (`1px`) e acentos em **ouro champanhe escovado (`#D4AF6A`)** — mantendo também contraparte clara refinada (*Porcelana & Champanhe*) configurável nos Ajustes.
+- **Novo Ícone & Monograma `J` Geométrico**: ícone adaptativo do Android, cabeçalho do Painel, menu lateral e tela de login atualizados com o monograma geométrico **`J`** em gradiente champanhe sobre obsidiana metálica.
+- **Barra Inferior Flutuante Translúcida + Botão `+` Metálico**: navegação redesenhada em pílula de vidro fosco flutuante com ícones de traço fino (`Outlined`), brilho radial champanhe na aba ativa e botão **`+`** metálico integrado à barra.
+- **Cartão Hero *Economia mensal* & Tipografia Tabular**: acabamento acetinado com moldura em gradiente champanhe, números em **Plus Jakarta Sans tabular (`tnum`)**, sub-painéis translúcidos de Receitas/Despesas e ícones de categorias e ações rápidas em poços circulares duotone.
 
-### Destaques Anteriores (`1.2.x` & `1.1.x`)
+### Destaques Anteriores (`1.3.0` & `1.2.x`)
 
-- **Extração Inteligente do Estabelecimento nas Notificações (`1.2.1`)**: extrai o nome real do estabelecimento em todos os 12 bancos + SMS, limpa ruídos de maquininha/duplicações (`Uber UBER * PENDING` → `Uber`, `RAIA DROGASIL SA` → `Raia Drogasil`), adiciona a tag `#finalXXXX` e reprocessa a fila pendente ao abrir o app.
+- **Cartões de Terceiro + Fatura PDF com Pix Copia e Cola (`BR Code`) (`1.3.0`)**: marque cartões adicionais como **Cartão de terceiro** para excluí-los da Economia Mensal, Orçamentos, alertas e Relatórios gerais, gere **PDF de cobrança** com código oficial **Pix Copia e Cola (EMVCo/CRC16)** pronto para WhatsApp, quite com **Pago por terceiro** sem debitar sua conta e roteie notificações automaticamente pelo **final do cartão (`cardLast4`)**.
+- **Extração Inteligente do Estabelecimento nas Notificações (`1.2.1`)**: extrai o nome real do estabelecimento em todos os 12 bancos + SMS, limpa ruídos de maquininha/duplicações, adiciona a tag `#finalXXXX` e reprocessa a fila pendente ao abrir o app.
 - **Lançamentos Fixos Projetados & Edição em 3 Escopos (`1.2.0`)**: projeção ilimitada sob demanda em meses futuros, edição/exclusão em 3 escopos (*Somente neste mês*, *Neste mês e nos próximos*, *Todos os registros*), fluxo unificado e contrato agnóstico para IA (`com.example.ai`).
-- **Painel & Navegação (`1.1.x`)**: **Economia Mensal** com composição clicável de Receitas/Despesas, contêiner dedicado **Conta Corrente e Carteira**, **menu lateral expansivo** no ícone do app, **Modo Escuro**, **Modo Privacidade ("Olho Mágico")**, **Orçamentos por Categoria**, **Relatórios interativos**, **Biometria/PIN**, **Modo Offline**, **CSV/JSON/OFX/PDF** e **App Shortcuts**.
 
 ---
 

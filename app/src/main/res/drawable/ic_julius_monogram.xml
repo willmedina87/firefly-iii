@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- Dark metallic obsidian squircle -->
+    <path
+        android:pathData="M13,1 L35,1 C41.627,1 47,6.373 47,13 L47,35 C47,41.627 41.627,47 35,47 L13,47 C6.373,47 1,41.627 1,35 L1,13 C1,6.373 6.373,1 13,1 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="4"
+                android:startY="2"
+                android:endX="44"
+                android:endY="46"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#232A38" />
+                <item android:offset="0.48" android:color="#131720" />
+                <item android:offset="1.0" android:color="#0A0C10" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle luminous champagne-silver hairline rim -->
+    <path
+        android:pathData="M13,1.6 L35,1.6 C41.296,1.6 46.4,6.704 46.4,13 L46.4,35 C46.4,41.296 41.296,46.4 35,46.4 L13,46.4 C6.704,46.4 1.6,41.296 1.6,35 L1.6,13 C1.6,6.704 6.704,1.6 13,1.6 Z"
+        android:fillColor="#00000000"
+        android:strokeWidth="1.2">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="2"
+                android:startY="2"
+                android:endX="46"
+                android:endY="46"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#E8CB8B" />
+                <item android:offset="0.5" android:color="#6D5C3B" />
+                <item android:offset="1.0" android:color="#C7A35D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Refined double-line geometric monogram "J" in brushed champagne gold -->
+    <path
+        android:pathData="M19.5,12.5 L31.5,12.5 L31.5,27.2 C31.5,33.2 27.6,36.8 22.0,36.8 C18.4,36.8 15.6,35.2 14.3,32.7 L17.3,30.7 C18.2,32.3 19.9,33.3 21.9,33.3 C25.4,33.3 27.7,31.0 27.7,27.0 L27.7,16.1 L19.5,16.1 Z"
+        android:fillColor="#00000000"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="14"
+                android:startY="12"
+                android:endX="32"
+                android:endY="37"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#F4DFA8" />
+                <item android:offset="0.52" android:color="#D4AF6A" />
+                <item android:offset="1.0" android:color="#A88444" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

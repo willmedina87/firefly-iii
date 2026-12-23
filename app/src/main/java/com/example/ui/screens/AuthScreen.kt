@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,10 +21,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,18 +45,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import com.example.R
 import com.example.data.cloud.attemptAutoSignIn
 import com.example.data.cloud.onGoogleSignInClicked
-import com.example.ui.theme.EmeraldDark
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ExpenseCoral
-import com.example.ui.theme.FireflyAmber
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.ObsidianHeroTop
 
 @Composable
 fun AuthScreen(
@@ -93,8 +96,8 @@ fun AuthScreen(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        EmeraldDark,
-                        EmeraldPrimary,
+                        ObsidianHeroTop,
+                        ObsidianBg,
                         MaterialTheme.colorScheme.background
                     )
                 )
@@ -111,7 +114,7 @@ fun AuthScreen(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.35f))
         ) {
             Column(
                 modifier = Modifier
@@ -120,20 +123,14 @@ fun AuthScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Box(
+                Image(
+                    painter = painterResource(id = R.drawable.ic_julius_monogram),
+                    contentDescription = "Julius Finanças",
                     modifier = Modifier
                         .size(72.dp)
-                        .clip(CircleShape)
-                        .background(EmeraldPrimary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Savings,
-                        contentDescription = "Julius Finanças",
-                        tint = EmeraldPrimary,
-                        modifier = Modifier.size(38.dp)
-                    )
-                }
+                        .clip(RoundedCornerShape(20.dp)),
+                    contentScale = ContentScale.Fit
+                )
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -158,20 +155,20 @@ fun AuthScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     AuthFeatureItem(
-                        icon = Icons.Filled.CloudSync,
-                        tint = EmeraldPrimary,
+                        icon = Icons.Outlined.CloudSync,
+                        tint = ChampagneGold,
                         title = "Sincronização em tempo real",
                         subtitle = "Conecte outro aparelho usando um código de convite de 6 caracteres."
                     )
                     AuthFeatureItem(
-                        icon = Icons.Filled.NotificationsActive,
-                        tint = FireflyAmber,
+                        icon = Icons.Outlined.NotificationsActive,
+                        tint = ChampagneGold,
                         title = "Captura de bancos e SMS",
                         subtitle = "Revise e confirme compras e Pix direto das notificações em 1 toque."
                     )
                     AuthFeatureItem(
-                        icon = Icons.Filled.Lock,
-                        tint = EmeraldDark,
+                        icon = Icons.Outlined.Lock,
+                        tint = ChampagneGold,
                         title = "Privado e protegido",
                         subtitle = "Apenas as contas Google convidadas acessam os seus lançamentos."
                     )
@@ -219,8 +216,8 @@ fun AuthScreen(
                     enabled = !isLoading && !isCheckingSession,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary,
-                        contentColor = Color.White
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -230,7 +227,7 @@ fun AuthScreen(
                     if (isLoading || isCheckingSession) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             strokeWidth = 2.5.dp
                         )
                         Spacer(modifier = Modifier.width(10.dp))

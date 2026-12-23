@@ -72,8 +72,8 @@ import com.example.data.model.TagSummary
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.ui.theme.ExpenseCoral
-import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalJuliusColors
+import com.example.ui.theme.PlusJakartaSansFamily
 import com.example.util.BrazilianFormatters
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -290,7 +290,8 @@ fun TransactionEditorSheet(
                     Text(
                         text = "R$ ",
                         style = MaterialTheme.typography.headlineSmall.copy(
-                            fontFamily = JetBrainsMonoFamily,
+                            fontFamily = PlusJakartaSansFamily,
+                            fontFeatureSettings = "tnum",
                             fontWeight = FontWeight.Bold
                         ),
                         color = accentByType
@@ -298,7 +299,8 @@ fun TransactionEditorSheet(
                 },
                 placeholder = { Text("0,00") },
                 textStyle = MaterialTheme.typography.headlineSmall.copy(
-                    fontFamily = JetBrainsMonoFamily,
+                    fontFamily = PlusJakartaSansFamily,
+                    fontFeatureSettings = "tnum",
                     fontWeight = FontWeight.Bold,
                     fontSize = 24.sp,
                     color = accentByType

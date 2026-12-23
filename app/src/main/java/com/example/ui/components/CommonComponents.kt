@@ -20,27 +20,27 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocalHospital
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Pix
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.ShoppingBag
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Work
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LocalHospital
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Pix
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,9 +76,9 @@ import com.example.data.model.SeriesEditScope
 import com.example.data.model.TransactionDisplay
 import com.example.data.model.TransactionType
 import com.example.ui.theme.ExpenseCoral
-import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalHideAmounts
 import com.example.ui.theme.LocalJuliusColors
+import com.example.ui.theme.PlusJakartaSansFamily
 import com.example.ui.theme.PresetColorPalette
 import com.example.util.BrazilianFormatters
 import java.time.YearMonth
@@ -91,24 +91,24 @@ object IconRegistry {
     )
 
     fun iconFor(key: String?): ImageVector = when (key) {
-        "pix" -> Icons.Filled.Pix
-        "credit_card" -> Icons.Filled.CreditCard
-        "wallet" -> Icons.Filled.AccountBalanceWallet
-        "savings" -> Icons.Filled.Savings
-        "shopping_cart" -> Icons.Filled.ShoppingCart
-        "restaurant" -> Icons.Filled.Restaurant
-        "directions_car" -> Icons.Filled.DirectionsCar
-        "home" -> Icons.Filled.Home
-        "local_hospital" -> Icons.Filled.LocalHospital
-        "movie" -> Icons.Filled.Movie
-        "school" -> Icons.Filled.School
-        "shopping_bag" -> Icons.Filled.ShoppingBag
-        "work" -> Icons.Filled.Work
-        "bolt" -> Icons.Filled.Bolt
-        "trending_up" -> Icons.AutoMirrored.Filled.TrendingUp
-        "transfer" -> Icons.Filled.SwapHoriz
-        "account_balance" -> Icons.Filled.AccountBalance
-        else -> Icons.Filled.Category
+        "pix" -> Icons.Outlined.Pix
+        "credit_card" -> Icons.Outlined.CreditCard
+        "wallet" -> Icons.Outlined.AccountBalanceWallet
+        "savings" -> Icons.Outlined.Savings
+        "shopping_cart" -> Icons.Outlined.ShoppingCart
+        "restaurant" -> Icons.Outlined.Restaurant
+        "directions_car" -> Icons.Outlined.DirectionsCar
+        "home" -> Icons.Outlined.Home
+        "local_hospital" -> Icons.Outlined.LocalHospital
+        "movie" -> Icons.Outlined.Movie
+        "school" -> Icons.Outlined.School
+        "shopping_bag" -> Icons.Outlined.ShoppingBag
+        "work" -> Icons.Outlined.WorkOutline
+        "bolt" -> Icons.Outlined.Bolt
+        "trending_up" -> Icons.AutoMirrored.Outlined.TrendingUp
+        "transfer" -> Icons.Outlined.SwapHoriz
+        "account_balance" -> Icons.Outlined.AccountBalance
+        else -> Icons.Outlined.Category
     }
 }
 
@@ -205,7 +205,7 @@ fun CardBrandIconPreview(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Filled.CreditCard,
+                imageVector = Icons.Outlined.CreditCard,
                 contentDescription = brand.labelPt,
                 tint = Color(brand.brandColorHex),
                 modifier = Modifier.size(size * 0.6f)
@@ -253,7 +253,8 @@ fun BrlAmountText(
         modifier = modifier,
         color = color,
         style = style.copy(
-            fontFamily = JetBrainsMonoFamily,
+            fontFamily = PlusJakartaSansFamily,
+            fontFeatureSettings = "tnum",
             fontWeight = fontWeight
         ),
         maxLines = 1,
@@ -270,70 +271,72 @@ fun MonthSelectorBar(
     modifier: Modifier = Modifier
 ) {
     val isCurrentMonth = yearMonth == BrazilianFormatters.currentYearMonth()
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val colors = LocalJuliusColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
-        Row(
+        IconButton(
+            onClick = onPrevious,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .size(36.dp)
+                .testTag("month_previous_button")
         ) {
-            IconButton(
-                onClick = onPrevious,
-                modifier = Modifier.testTag("month_previous_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = stringResource(R.string.cd_previous_month),
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = BrazilianFormatters.formatMonthYearBr(yearMonth),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.testTag("month_selector_label")
-                )
-                if (!isCurrentMonth && onGoToCurrentMonth != null) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable(onClick = onGoToCurrentMonth)
-                            .testTag("month_today_button")
-                    ) {
-                        Text(
-                            text = "Hoje",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                contentDescription = stringResource(R.string.cd_previous_month),
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = BrazilianFormatters.formatMonthYearBr(yearMonth),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.champagne,
+                modifier = Modifier.testTag("month_selector_label")
+            )
+            if (!isCurrentMonth && onGoToCurrentMonth != null) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, colors.champagne.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(onClick = onGoToCurrentMonth)
+                        .testTag("month_today_button")
+                ) {
+                    Text(
+                        text = "Hoje",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
                 }
             }
-            IconButton(
-                onClick = onNext,
-                modifier = Modifier.testTag("month_next_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = stringResource(R.string.cd_next_month),
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        IconButton(
+            onClick = onNext,
+            modifier = Modifier
+                .size(36.dp)
+                .testTag("month_next_button")
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = stringResource(R.string.cd_next_month),
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -388,7 +391,7 @@ fun TransactionRowItem(
 
     val iconTint = item.categoryColorHex?.let { Color(it) } ?: accentColor
     val iconVector = if (tx.type == TransactionType.TRANSFER) {
-        Icons.Filled.SwapHoriz
+        Icons.Outlined.SwapHoriz
     } else {
         IconRegistry.iconFor(item.categoryIconKey)
     }
@@ -419,10 +422,10 @@ fun TransactionRowItem(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("transaction_item_${tx.id}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
@@ -433,20 +436,22 @@ fun TransactionRowItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (item.sourceCardBrand != CardBrand.NONE && item.sourceCardBrand != CardBrand.GENERIC) {
-                CardBrandIconPreview(brand = item.sourceCardBrand, size = 44.dp)
+                CardBrandIconPreview(brand = item.sourceCardBrand, size = 42.dp)
             } else {
+                val wellTint = if (item.categoryColorHex != null) iconTint else colors.champagne
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (item.categoryColorHex != null) iconTint.copy(alpha = 0.13f) else badgeBg),
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(wellTint.copy(alpha = if (colors.isDark) 0.13f else 0.12f))
+                        .border(1.dp, wellTint.copy(alpha = 0.28f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = iconVector,
                         contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(22.dp)
+                        tint = wellTint,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -665,7 +670,7 @@ fun ColorPickerRow(
             ) {
                 if (selected) {
                     Icon(
-                        imageVector = Icons.Filled.Check,
+                        imageVector = Icons.Outlined.Check,
                         contentDescription = "Cor selecionada",
                         tint = Color.White,
                         modifier = Modifier.size(18.dp)

@@ -12,7 +12,7 @@ enum class ThemeMode(val labelPt: String) {
 }
 
 data class AppSettingsState(
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val hideAmounts: Boolean = false,
     val biometricLockEnabled: Boolean = false,
     val billRemindersEnabled: Boolean = true,
@@ -29,8 +29,8 @@ class AppPreferences(context: Context) {
     val settings: StateFlow<AppSettingsState> = _settings.asStateFlow()
 
     private fun loadSettings(): AppSettingsState {
-        val themeName = prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name)
-        val themeMode = ThemeMode.entries.firstOrNull { it.name == themeName } ?: ThemeMode.SYSTEM
+        val themeName = prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.name)
+        val themeMode = ThemeMode.entries.firstOrNull { it.name == themeName } ?: ThemeMode.DARK
         return AppSettingsState(
             themeMode = themeMode,
             hideAmounts = prefs.getBoolean(KEY_HIDE_AMOUNTS, false),

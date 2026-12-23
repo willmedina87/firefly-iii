@@ -2,30 +2,42 @@ package com.example.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DrawerValue
@@ -33,8 +45,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -42,6 +52,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -55,11 +66,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -98,6 +116,10 @@ import com.example.ui.screens.MoreScreen
 import com.example.ui.screens.PlanningScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.TransactionsScreen
+import com.example.ui.theme.ChampagneDeep
+import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.ChampagneLight
+import com.example.ui.theme.LocalJuliusColors
 import com.example.util.BrazilianFormatters
 import com.example.util.DataPortabilityManager
 import com.example.util.FireflyPdfExporter
@@ -351,9 +373,9 @@ fun FireflyApp(
         listOf(
             NavItem(R.string.nav_dashboard, DashboardRoute, Icons.Filled.Home, Icons.Outlined.Home, "nav_dashboard"),
             NavItem(R.string.nav_transactions, TransactionsRoute, Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong, "nav_transactions"),
-            NavItem(R.string.nav_planning, PlanningRoute, Icons.Filled.Savings, Icons.Outlined.Savings, "nav_planning"),
+            NavItem(R.string.nav_planning, PlanningRoute, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_planning"),
             NavItem(R.string.nav_reports, ReportsRoute, Icons.Filled.BarChart, Icons.Outlined.BarChart, "nav_reports"),
-            NavItem(R.string.nav_more, MoreRoute, Icons.Filled.GridView, Icons.Outlined.GridView, "nav_more")
+            NavItem(R.string.nav_more, MoreRoute, Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz, "nav_more")
         )
     }
 
@@ -485,56 +507,40 @@ fun FireflyApp(
                 contentWindowInsets = WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 floatingActionButton = {
-                    FloatingActionButton(
-                        onClick = {
-                            editingFromNotificationId = null
-                            editingTransaction = null
-                            defaultNewTxType = TransactionType.EXPENSE
-                            showTransactionSheet = true
-                        },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.testTag("fab_new_transaction")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = stringResource(R.string.cd_add_transaction),
-                            modifier = Modifier.size(26.dp)
-                        )
+                    if (useNavRail) {
+                        FloatingActionButton(
+                            onClick = {
+                                editingFromNotificationId = null
+                                editingTransaction = null
+                                defaultNewTxType = TransactionType.EXPENSE
+                                showTransactionSheet = true
+                            },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.testTag("fab_new_transaction")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = stringResource(R.string.cd_add_transaction),
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
                 },
                 bottomBar = {
                     if (!useNavRail) {
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            windowInsets = WindowInsets.navigationBars
-                        ) {
-                            navItems.forEach { item ->
-                                val selected = currentDestination?.hasRoute(item.route::class) == true
-                                val label = stringResource(item.labelRes)
-                                val pendingBadgeCount = if (item.route == MoreRoute) uiState.pendingNotifications.size else 0
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { navigateTopLevel(item.route) },
-                                    icon = {
-                                        BadgedBox(
-                                            badge = {
-                                                if (pendingBadgeCount > 0) {
-                                                    Badge { Text(pendingBadgeCount.coerceAtMost(99).toString()) }
-                                                }
-                                            }
-                                        ) {
-                                            Icon(
-                                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                                contentDescription = label
-                                            )
-                                        }
-                                    },
-                                    label = { Text(label, maxLines = 1) },
-                                    modifier = Modifier.testTag(item.testTag)
-                                )
+                        JuliusFloatingGlassBottomBar(
+                            navItems = navItems,
+                            currentDestination = currentDestination,
+                            pendingNotificationCount = uiState.pendingNotifications.size,
+                            onSelectRoute = ::navigateTopLevel,
+                            onAddClick = {
+                                editingFromNotificationId = null
+                                editingTransaction = null
+                                defaultNewTxType = TransactionType.EXPENSE
+                                showTransactionSheet = true
                             }
-                        }
+                        )
                     }
                 }
             ) { innerPadding ->
@@ -1067,3 +1073,164 @@ private fun buildDraftFromCapturedNotification(
         notes = "Capturado via notificação (${item.sourceName}): ${item.rawBody.take(180)}"
     )
 }
+
+@Composable
+private fun JuliusFloatingGlassBottomBar(
+    navItems: List<NavItem>,
+    currentDestination: androidx.navigation.NavDestination?,
+    pendingNotificationCount: Int,
+    onSelectRoute: (Any) -> Unit,
+    onAddClick: () -> Unit
+) {
+    val colors = LocalJuliusColors.current
+    val pillShape = RoundedCornerShape(32.dp)
+    val pillBg = if (colors.isDark) {
+        Color(0xFF141822).copy(alpha = 0.95f)
+    } else {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+    }
+    val pillBorderBrush = Brush.linearGradient(
+        colors = listOf(
+            if (colors.isDark) ChampagneGold.copy(alpha = 0.34f) else MaterialTheme.colorScheme.outline,
+            if (colors.isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outlineVariant,
+            if (colors.isDark) ChampagneGold.copy(alpha = 0.24f) else MaterialTheme.colorScheme.outline
+        )
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .shadow(
+                    elevation = if (colors.isDark) 18.dp else 10.dp,
+                    shape = pillShape,
+                    ambientColor = Color.Black.copy(alpha = 0.45f),
+                    spotColor = Color.Black.copy(alpha = 0.45f)
+                )
+                .border(width = 1.dp, brush = pillBorderBrush, shape = pillShape),
+            shape = pillShape,
+            color = pillBg
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 6.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                navItems.forEach { item ->
+                    val selected = currentDestination?.hasRoute(item.route::class) == true
+                    val label = stringResource(item.labelRes)
+                    val pendingBadgeCount = if (item.route == MoreRoute) pendingNotificationCount else 0
+                    val interactionSource = remember { MutableInteractionSource() }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(
+                                if (selected) {
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            colors.champagne.copy(alpha = if (colors.isDark) 0.24f else 0.18f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                } else {
+                                    Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                                }
+                            )
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { onSelectRoute(item.route) }
+                            )
+                            .padding(vertical = 6.dp)
+                            .testTag(item.testTag),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (pendingBadgeCount > 0) {
+                                        Badge(
+                                            containerColor = colors.champagne,
+                                            contentColor = Color(0xFF14110B)
+                                        ) {
+                                            Text(
+                                                text = pendingBadgeCount.coerceAtMost(99).toString(),
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                    contentDescription = label,
+                                    tint = if (selected) colors.champagne else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) colors.champagne else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Hairline separator between tabs and docked champagne "+" action button
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .width(1.dp)
+                        .height(28.dp)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
+                )
+
+                // Docked metallic brushed-champagne "+" button
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(
+                            brush = Brush.linearGradient(
+                                colors = listOf(ChampagneLight, ChampagneGold, ChampagneDeep)
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.35f),
+                            shape = CircleShape
+                        )
+                        .clickable(onClick = onAddClick)
+                        .testTag("fab_new_transaction"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.cd_add_transaction),
+                        tint = Color(0xFF14110B),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
