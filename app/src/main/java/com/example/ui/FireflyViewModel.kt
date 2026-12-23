@@ -177,6 +177,7 @@ class FireflyViewModel(
                 }
             }
             val migratedBills = repository.migrateLegacyBillsToFixedSeriesIfNeeded()
+            repository.reparsePendingNotifications()
             if (migratedBills > 0) {
                 snackbarMessage.value = "$migratedBills conta(s) a pagar convertidas em despesas Fixas."
             }

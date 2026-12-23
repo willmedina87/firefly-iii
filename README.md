@@ -1,6 +1,6 @@
 # Julius — Controle Financeiro Pessoal (Android)
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.2.0-0B6E53)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.2.1-0B6E53)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-0B6E53?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
@@ -12,8 +12,9 @@
 
 ---
 
-## Novidades (`1.2.0`)
+## Novidades (`1.2.x`)
 
+- **Extração Inteligente do Estabelecimento nas Notificações (`1.2.1`)**: extrai o nome real do estabelecimento em todos os 12 bancos + SMS (em vez de títulos genéricos como *"Compra no crédito aprovada"*), limpa ruídos de maquininha/duplicações (`Uber UBER * PENDING` → `Uber`, `RAIA DROGASIL SA` → `Raia Drogasil`), adiciona automaticamente a tag **`#finalXXXX`** para diferenciar cartões físicos/virtuais e reprocessa a fila pendente ao abrir o app.
 - **Lançamentos Fixos Projetados em Todos os Meses Futuros**: ao registrar uma despesa ou receita como **Fixa** (mensal por padrão, ou semanal/bimestral/trimestral/anual em *Mais detalhes*), ela passa a constar automaticamente como **Prevista** em todos os meses futuros sob demanda — sem retroagir para meses anteriores e sem inflar o banco ou o Firestore.
 - **Edição e Exclusão em 3 Escopos (Fixas e Parceladas)**: ao editar qualquer campo (valor real, data, conta, categoria, descrição) ou excluir um lançamento Fixo ou Parcelado, escolha entre:
   1. **Somente neste mês** (altera/pula apenas aquela ocorrência);

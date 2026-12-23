@@ -449,4 +449,73 @@ class JuliusCoreUnitTest {
         assertEquals(1, detailed.transactions.size)
         assertEquals("Aluguel Apartamento", detailed.transactions.first().description)
     }
+
+    @Test
+    fun notificationParser_extractsCleanMerchantAndCardLast4FromRealNubankAndOtherBanks() {
+        val nubank = NotificationSourceRegistry.findByKey("nubank")!!
+
+        // Exemplos reais do print do Nubank
+        val uber1340 = BrazilianNotificationParser.parse(
+            source = nubank,
+            rawTitle = "Compra no crédito aprovada",
+            rawBody = "Compra de R$ 7,94 APROVADA em Uber UBER * PENDING para o cartão com final 1340."
+        )!!
+        assertEquals("Uber", uber1340.description)
+        assertEquals(794L, uber1340.amountCents)
+        assertEquals("1340", uber1340.cardLast4)
+
+        val uber4001 = BrazilianNotificationParser.parse(
+            source = nubank,
+            rawTitle = "Compra no crédito aprovada",
+            rawBody = "Compra de R$ 7,94 APROVADA em Uber UBER * PENDING para o cartão com final 4001."
+        )!!
+        assertEquals("Uber", uber4001.description)
+        assertEquals("4001", uber4001.cardLast4)
+        // Compras do mesmo valor em cartões diferentes não colidem no dedupHash
+        assertTrue(uber1340.dedupHash != uber4001.dedupHash)
+
+        val restaurante = BrazilianNotificationParser.parse(
+            source = nubank,
+            rawTitle = "Compra no crédito aprovada",
+            rawBody = "Compra de R$ 44,00 APROVADA em RESTAURANTE BOM GOSTO para o cartão com final 4406."
+        )!!
+        assertEquals("Restaurante Bom Gosto", restaurante.description)
+        assertEquals(4400L, restaurante.amountCents)
+        assertEquals("4406", restaurante.cardLast4)
+
+        val drogasil = BrazilianNotificationParser.parse(
+            source = nubank,
+            rawTitle = "Compra no crédito aprovada",
+            rawBody = "Compra de R$ 60,73 APROVADA em RAIA DROGASIL SA para o cartão com final 4001."
+        )!!
+        assertEquals("Raia Drogasil", drogasil.description)
+        assertEquals(6073L, drogasil.amountCents)
+        assertEquals("4001", drogasil.cardLast4)
+
+        // Auto-tags incluem #final4001
+        val tags = BrazilianNotificationParser.buildAutoTags(
+            rawTitle = "Compra no crédito aprovada",
+            rawBody = "Compra de R$ 60,73 APROVADA em RAIA DROGASIL SA para o cartão com final 4001.",
+            installments = 1
+        )
+        assertTrue(tags.contains("final4001"))
+
+        // Outros bancos + ruídos de maquininha + Pix
+        val inter = NotificationSourceRegistry.findByKey("inter")!!
+        val interPag = BrazilianNotificationParser.parse(
+            source = inter,
+            rawTitle = "Compra aprovada",
+            rawBody = "Você gastou R$ 35,90 em PAG*PADARIA DO JOAO LTDA no cartão final 8899."
+        )!!
+        assertEquals("Padaria do Joao", interPag.description)
+        assertEquals("8899", interPag.cardLast4)
+
+        val pix = BrazilianNotificationParser.parse(
+            source = inter,
+            rawTitle = "Pix enviado",
+            rawBody = "Você enviou um Pix de R$ 120,00 para MARIA SILVA."
+        )!!
+        assertEquals("Maria Silva", pix.description)
+        assertEquals(TransactionType.EXPENSE, pix.type)
+    }
 }

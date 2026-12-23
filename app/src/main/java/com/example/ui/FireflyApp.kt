@@ -1022,12 +1022,11 @@ private fun buildDraftFromCapturedNotification(
     }
     val installments = item.suggestedInstallments.coerceAtLeast(1)
     val nature = if (installments > 1) LaunchNature.INSTALLMENT else LaunchNature.VARIABLE
-    val tags = buildList {
-        if (item.rawBody.contains("pix", ignoreCase = true) || item.rawTitle.contains("pix", ignoreCase = true)) {
-            add("pix")
-        }
-        if (installments > 1) add("parcelado")
-    }.joinToString(",")
+    val tags = com.example.notifications.BrazilianNotificationParser.buildAutoTags(
+        rawTitle = item.rawTitle,
+        rawBody = item.rawBody,
+        installments = installments
+    ).joinToString(",")
 
     return TransactionEntity(
         id = 0L,

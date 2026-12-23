@@ -17,7 +17,8 @@ data class ParsedBankNotification(
     val type: TransactionType,
     val installments: Int,
     val isCreditHint: Boolean,
-    val dedupHash: String
+    val dedupHash: String,
+    val cardLast4: String? = null
 )
 
 object BrazilianNotificationParser {
@@ -32,13 +33,63 @@ object BrazilianNotificationParser {
         RegexOption.IGNORE_CASE
     )
 
+    private val cardLast4Regex = Regex(
+        """(?:cart[aã]o(?:\s+de\s+(?:cr[eé]dito|d[eé]bito))?(?:\s+com)?\s+final\s+|com\s+final\s+|final\s+|cart[aã]o\s+\*+)(\d{4})\b""",
+        RegexOption.IGNORE_CASE
+    )
+
     private val merchantPatterns = listOf(
-        Regex("""(?:compra(?:\s+aprovada|\s+no\s+cr[eé]dito|\s+no\s+d[eé]bito)?(?:\s+de\s+R\$\s*[\d.,]+)?(?:\s+aprovada|\s+realizada)?\s+(?:em|no|na)\s+)([^.,;\n\r]+)""", RegexOption.IGNORE_CASE),
-        Regex("""(?:pix\s+(?:enviado|realizado)\s+(?:para)\s+)([^.,;\n\r]+)""", RegexOption.IGNORE_CASE),
-        Regex("""(?:pix\s+recebido\s+(?:de)\s+)([^.,;\n\r]+)""", RegexOption.IGNORE_CASE),
-        Regex("""(?:voc[eê]\s+recebeu\s+(?:um\s+pix\s+|uma\s+transfer[eê]ncia\s+)?(?:de\s+R\$\s*[\d.,]+\s+)?de\s+)([^.,;\n\r]+)""", RegexOption.IGNORE_CASE),
-        Regex("""(?:pagamento(?:\s+aprovado)?\s+(?:em|para|no|na)\s+)([^.,;\n\r]+)""", RegexOption.IGNORE_CASE),
-        Regex("""(?:estabelecimento[:\s]+)([^.,;\n\r]+)""", RegexOption.IGNORE_CASE)
+        // Nubank / Inter / Itaú / Bradesco / BB / C6 / Santander / Caixa:
+        // "Compra de R$ 7,94 APROVADA em Uber UBER * PENDING para o cartão com final 1340."
+        // "Compra aprovada no crédito em Padaria Central de R$ 25,00"
+        Regex("""(?:compra(?:\s+no\s+cr[eé]dito|\s+no\s+d[eé]bito|\s+aprovada|\s+realizada)?(?:\s+no\s+valor)?(?:\s+de\s+R\$\s*[\d.,]+)?(?:\s+aprovada|\s+realizada|\s+autorizada)?\s+(?:em|no|na)\s+)([^;\n\r]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:voc[eê]\s+gastou\s+R\$\s*[\d.,]+\s+(?:em|no|na)\s+)([^;\n\r]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:gasto\s+(?:de\s+R\$\s*[\d.,]+\s+)?(?:em|no|na)\s+)([^;\n\r]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:d[eé]bito\s+(?:realizado\s+)?(?:de\s+R\$\s*[\d.,]+\s+)?(?:em|no|na)\s+)([^;\n\r]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:pix\s+(?:enviado|realizado|transferido)(?:\s+de\s+R\$\s*[\d.,]+)?\s+para\s+)([^;\n\r]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:voc[eê]\s+enviou\s+(?:um\s+pix\s+|uma\s+transfer[eê]ncia\s+)?(?:de\s+R\$\s*[\d.,]+\s+)?para\s+)([^;\n\r]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:pix\s+recebido(?:\s+de\s+R\$\s*[\d.,]+)?\s+de\s+)([^;\n\r]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:voc[eê]\s+recebeu\s+(?:um\s+pix\s+|uma\s+transfer[eê]ncia\s+)?(?:de\s+R\$\s*[\d.,]+\s+)?de\s+)([^;\n\r]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:pagamento(?:\s+aprovado|\s+realizado)?(?:\s+de\s+R\$\s*[\d.,]+)?\s+(?:em|para|no|na)\s+)([^;\n\r]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:estabelecimento|local)[:\s]+([^;\n\r]+)""", RegexOption.IGNORE_CASE),
+        // Fallback genérico: "... aprovada em <Estabelecimento>" ou "R$ X em <Estabelecimento>"
+        Regex("""(?:(?:aprovad[ao]|realizad[ao]|autorizad[ao])\s+(?:em|no|na)\s+)([^;\n\r]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:R\$\s*[\d.,]+\s+(?:em|no|na|para)\s+)([^;\n\r]+)""", RegexOption.IGNORE_CASE)
+    )
+
+    private val trailingBoilerplateRegex = Regex(
+        """\s+(?:para\s+o\s+cart[aã]o|no\s+cart[aã]o|com\s+o\s+cart[aã]o|usando\s+o\s+cart[aã]o|cart[aã]o\s+(?:de\s+)?(?:cr[eé]dito|d[eé]bito|final|\*+)|com\s+final\s+\d{4}|final\s+\d{4}|no\s+valor|de\s+R\$|em\s+\d+\s*x\b|parcelad[ao]|via\s+pix|pelo\s+app|em\s+\d{2}/\d{2}).*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val gatewayPrefixRegex = Regex(
+        """^(?:pag\*|mp\s*\*|mercadopago\*|ifd\*|ec\s*\*|ebn\*|pp\s*\*|dl\s*\*|pg\s*\*|sq\s*\*|sumup\s*\*|stone\s*\*|cielo\s*\*|rede\s*\*)\s*""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val trailingNoiseTokensRegex = Regex(
+        """(?:\s*\*+\s*pending|\s+pending|\s+s\.?a\.?|\s+s/a|\s+ltda\.?|\s+eireli|\s+me)\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val genericTitleKeywords = listOf(
+        "compra no credito aprovada",
+        "compra no debito aprovada",
+        "compra aprovada",
+        "compra realizada",
+        "compra autorizada",
+        "notificacao de compra",
+        "pix enviado",
+        "pix recebido",
+        "pix realizado",
+        "transferencia enviada",
+        "transferencia recebida",
+        "pagamento aprovado",
+        "pagamento realizado"
+    )
+
+    private val lowercaseConnectors = setOf(
+        "de", "da", "do", "das", "dos", "e", "em", "na", "no", "nas", "nos", "para", "com", "por", "a", "o"
     )
 
     private val ignoreKeywords = listOf(
@@ -85,7 +136,7 @@ object BrazilianNotificationParser {
         "Carro" to listOf("posto", "combustivel", "shell", "ipiranga", "petrobras", "estacionamento", "oficina", "mecanica"),
         "Alimentação" to listOf("ifood", "restaurante", "padaria", "lanchonete", "burger", "mcdonald", "pizza", "cafe", "acai", "almoco"),
         "Moradia" to listOf("supermercado", "mercado", "atacadao", "assai", "carrefour", "extra", "pao de acucar", "hortifruti", "aluguel", "condominio", "enel", "sabesp", "cemig", "copel"),
-        "Saúde" to listOf("farmacia", "drogasil", "droga raia", "pague menos", "drogaria", "clinica", "hospital", "laboratorio", "exame"),
+        "Saúde" to listOf("farmacia", "drogasil", "droga raia", "raia drogasil", "pague menos", "drogaria", "clinica", "hospital", "laboratorio", "exame"),
         "Serviços" to listOf("netflix", "spotify", "amazon prime", "disney", "youtube", "google", "claro", "vivo", "tim", "oi ", "internet"),
         "Vestuário" to listOf("renner", "riachuelo", "c&a", "zara", "centauro", "netshoes", "calcado", "roupa"),
         "Educação" to listOf("escola", "faculdade", "curso", "udemy", "alura", "livraria", "papelaria"),
@@ -99,6 +150,82 @@ object BrazilianNotificationParser {
             .replace(Regex("""\s+"""), " ")
             .trim()
             .take(maxLength)
+    }
+
+    fun extractCardLast4(text: String): String? {
+        return cardLast4Regex.find(text)?.groupValues?.getOrNull(1)?.takeIf { it.length == 4 }
+    }
+
+    fun buildAutoTags(rawTitle: String, rawBody: String, installments: Int): List<String> {
+        val combined = "$rawTitle $rawBody"
+        return buildList {
+            if (combined.contains("pix", ignoreCase = true)) {
+                add("pix")
+            }
+            if (installments > 1) {
+                add("parcelado")
+            }
+            extractCardLast4(combined)?.let { last4 ->
+                add("final$last4")
+            }
+        }.distinct()
+    }
+
+    fun isGenericDescription(description: String): Boolean {
+        val norm = normalizeText(description)
+        if (norm.isBlank()) return true
+        return genericTitleKeywords.any { norm == it || norm.startsWith("$it ") }
+    }
+
+    fun cleanMerchantName(raw: String): String {
+        var text = raw
+            // Reúne palavras hifenizadas por quebra de linha (ex.: "RES-\nTAURANTE")
+            .replace(Regex("""-\s*[\r\n]+\s*"""), "")
+            .replace(Regex("""[\r\n]+"""), " ")
+            .replace(trailingBoilerplateRegex, "")
+            .trim(' ', '-', ':', '.', ',', ';', '*')
+
+        // Remove prefixos comuns de maquininhas/gateways (PAG*, MP*, IFD*, etc.)
+        text = text.replace(gatewayPrefixRegex, "")
+
+        // Remove ruídos finais (* PENDING, SA, LTDA, etc.) iterativamente
+        var previous: String
+        do {
+            previous = text
+            text = text.replace(trailingNoiseTokensRegex, "").trim(' ', '-', ':', '.', ',', ';', '*')
+        } while (text != previous && text.isNotEmpty())
+
+        // Substitui asteriscos soltos no meio por espaço e normaliza espaços
+        text = text
+            .replace('*', ' ')
+            .replace(Regex("""\s+"""), " ")
+            .trim(' ', '-', ':', '.', ',')
+
+        if (text.isEmpty()) return ""
+
+        // Remove palavras repetidas consecutivamente ignorando caixa (ex.: "Uber UBER" -> "Uber")
+        val rawWords = text.split(" ").filter { it.isNotBlank() }
+        val dedupedWords = mutableListOf<String>()
+        for (word in rawWords) {
+            val prevWord = dedupedWords.lastOrNull()
+            if (prevWord == null || !normalizeText(prevWord).equals(normalizeText(word), ignoreCase = true)) {
+                dedupedWords.add(word)
+            }
+        }
+
+        // Aplica capitalização legível em PT-BR (Title Case) mantendo siglas/marcas curtas e preposições
+        val formatted = dedupedWords.mapIndexed { idx, word ->
+            val lower = word.lowercase()
+            when {
+                idx > 0 && lower in lowercaseConnectors -> lower
+                word.contains('&') && word.length <= 4 -> word.uppercase()
+                word.all { it.isDigit() } -> word
+                word.any { it.isLowerCase() } && word.any { it.isUpperCase() } -> word
+                else -> lower.replaceFirstChar { ch -> ch.titlecase() }
+            }
+        }.joinToString(" ")
+
+        return formatted.take(80)
     }
 
     fun parse(
@@ -134,8 +261,11 @@ object BrazilianNotificationParser {
             creditHintKeywords.any { normalized.contains(it) }
 
         val installments = extractInstallments(combined)
+        val cardLast4 = extractCardLast4(combined)
         val description = extractDescription(source, rawTitle, rawBody, type)
-        val dedupHash = sha256("${source.key}|$amountCents|${type.name}|${normalizeText(description)}")
+        val dedupHash = sha256(
+            "${source.key}|$amountCents|${type.name}|${normalizeText(description)}|${cardLast4.orEmpty()}"
+        )
 
         return ParsedBankNotification(
             description = description,
@@ -143,7 +273,8 @@ object BrazilianNotificationParser {
             type = type,
             installments = installments,
             isCreditHint = isCreditHint,
-            dedupHash = dedupHash
+            dedupHash = dedupHash,
+            cardLast4 = cardLast4
         )
     }
 
@@ -225,21 +356,35 @@ object BrazilianNotificationParser {
         rawBody: String,
         type: TransactionType
     ): String {
-        val full = "$rawTitle $rawBody".trim()
-        for (pattern in merchantPatterns) {
-            val m = pattern.find(full)
-            val candidate = m?.groupValues?.getOrNull(1)
-                ?.replace(Regex("""\s+(no\s+valor|de\s+R\$|com\s+o\s+cart[aã]o|em\s+\d+x|via\s+pix).*$""", RegexOption.IGNORE_CASE), "")
-                ?.trim(' ', '-', ':', '.', ',')
-                .orEmpty()
-            if (candidate.length >= 2) {
-                return candidate.take(80)
+        val normalizedBody = rawBody
+            .replace(Regex("""-\s*[\r\n]+\s*"""), "")
+            .replace(Regex("""[\r\n]+"""), " ")
+            .trim()
+        val searchTargets = listOf(normalizedBody, "${rawTitle.trim()} $normalizedBody".trim())
+            .filter { it.isNotBlank() }
+
+        for (target in searchTargets) {
+            for (pattern in merchantPatterns) {
+                val m = pattern.find(target)
+                val rawCandidate = m?.groupValues?.getOrNull(1).orEmpty()
+                if (rawCandidate.isNotBlank()) {
+                    val cleaned = cleanMerchantName(rawCandidate)
+                    if (cleaned.length >= 2 && !isGenericDescription(cleaned)) {
+                        return cleaned
+                    }
+                }
             }
         }
+
         val cleanTitle = rawTitle.trim()
-        if (cleanTitle.isNotBlank() && !cleanTitle.equals(source.displayName, ignoreCase = true)) {
+        if (
+            cleanTitle.isNotBlank() &&
+            !cleanTitle.equals(source.displayName, ignoreCase = true) &&
+            !isGenericDescription(cleanTitle)
+        ) {
             return cleanTitle.take(80)
         }
+
         return when (type) {
             TransactionType.INCOME -> "Recebimento (${source.displayName})"
             TransactionType.EXPENSE -> "Compra (${source.displayName})"

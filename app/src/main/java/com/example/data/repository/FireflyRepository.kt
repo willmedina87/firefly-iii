@@ -1399,12 +1399,11 @@ class FireflyRepository(
         }
         val installments = item.suggestedInstallments.coerceAtLeast(1)
         val nature = if (installments > 1) LaunchNature.INSTALLMENT else LaunchNature.VARIABLE
-        val tags = buildList {
-            if (item.rawBody.contains("pix", ignoreCase = true) || item.rawTitle.contains("pix", ignoreCase = true)) {
-                add("pix")
-            }
-            if (installments > 1) add("parcelado")
-        }.joinToString(",")
+        val tags = BrazilianNotificationParser.buildAutoTags(
+            rawTitle = item.rawTitle,
+            rawBody = item.rawBody,
+            installments = installments
+        ).joinToString(",")
 
         val tx = TransactionEntity(
             id = 0L,
@@ -1423,6 +1422,61 @@ class FireflyRepository(
         )
         saveTransaction(tx, installmentCount = installments, amountIsTotal = installments > 1)
         db.capturedNotificationDao().updateStatus(item.id, CapturedNotificationStatus.APPROVED)
+    }
+
+    /**
+     * Reprocessa itens pendentes já presentes na Fila de Revisão usando o parser atualizado,
+     * substituindo descrições genéricas (ex.: "Compra no crédito aprovada") pelo nome real
+     * do estabelecimento extraído de rawBody e reavaliando categoria/regras aprendidas.
+     */
+    suspend fun reparsePendingNotifications(): Int {
+        val pending = db.capturedNotificationDao().getByStatusOnce(CapturedNotificationStatus.PENDING)
+        if (pending.isEmpty()) return 0
+
+        val accounts = db.accountDao().getAllOnce()
+        val categories = db.categoryDao().getAllOnce()
+        val learnedRules = db.merchantRuleDao().getAllOnce()
+        var updatedCount = 0
+
+        for (item in pending) {
+            val source = NotificationSourceRegistry.findByPackage(item.sourcePackage)
+                ?: NotificationSourceRegistry.sources.firstOrNull {
+                    it.displayName.equals(item.sourceName, ignoreCase = true)
+                }
+                ?: continue
+            val preferredAccId = notifPrefs.getDefaultAccountId(source.key)
+            val reparsed = BrazilianNotificationParser.buildCapturedEntity(
+                source = source,
+                sourcePackage = item.sourcePackage,
+                rawTitle = item.rawTitle,
+                rawBody = item.rawBody,
+                accounts = accounts,
+                categories = categories,
+                preferredAccountId = preferredAccId,
+                learnedRules = learnedRules
+            ) ?: continue
+
+            val newDesc = reparsed.parsedDescription
+            val newCat = reparsed.suggestedCategoryId ?: item.suggestedCategoryId
+            val newAcc = reparsed.suggestedAccountId ?: item.suggestedAccountId
+            if (
+                newDesc != item.parsedDescription ||
+                newCat != item.suggestedCategoryId ||
+                newAcc != item.suggestedAccountId ||
+                reparsed.dedupHash != item.dedupHash
+            ) {
+                db.capturedNotificationDao().insert(
+                    item.copy(
+                        parsedDescription = newDesc,
+                        suggestedCategoryId = newCat,
+                        suggestedAccountId = newAcc,
+                        dedupHash = reparsed.dedupHash
+                    )
+                )
+                updatedCount++
+            }
+        }
+        return updatedCount
     }
 
     suspend fun approveAllPendingNotifications(): Int {
