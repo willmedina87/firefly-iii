@@ -598,5 +598,19 @@ class JuliusCoreUnitTest {
         assertEquals("Restaurante Bom Gosto", captured.parsedDescription)
         assertEquals(4400L, captured.parsedAmountCents)
     }
+
+    @Test
+    fun installmentEditing_splitsTotalAndRenumberSuffixCleanly() {
+        // Valor total R$ 100,00 em 3x -> 33,34 + 33,33 + 33,33
+        val totalSplit = BrazilianFormatters.splitInstallments(10_000L, 3)
+        assertEquals(listOf(3_334L, 3_333L, 3_333L), totalSplit)
+        assertEquals(10_000L, totalSplit.sum())
+
+        // Renumerar sufixo ao redimensionar 3x -> 6x sem duplicar "1/3 1/6"
+        val base = com.example.util.SeriesProjectionEngine.stripInstallmentSuffix("Notebook Dell 2/3")
+        assertEquals("Notebook Dell", base)
+        assertEquals("Notebook Dell 1/6", "$base 1/6")
+    }
 }
+
 

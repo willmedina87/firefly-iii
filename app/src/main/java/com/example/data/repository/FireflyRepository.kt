@@ -614,7 +614,13 @@ class FireflyRepository(
                     }
                 }
                 cleanTransaction.launchNature == LaunchNature.INSTALLMENT -> {
-                    updateInstallmentSeriesTransaction(cleanTransaction, editScope, accountsById)
+                    handleEditedInstallmentTransaction(
+                        edited = cleanTransaction,
+                        installmentCount = installmentCount,
+                        amountIsTotal = amountIsTotal,
+                        scope = editScope,
+                        accountsById = accountsById
+                    )
                 }
                 else -> {
                     if (cleanTransaction.isVirtualProjection) {
@@ -863,6 +869,235 @@ class FireflyRepository(
                     cloudSync.upsertTransaction(mat, isNew = true)
                 }
             }
+        }
+    }
+
+    private suspend fun handleEditedInstallmentTransaction(
+        edited: TransactionEntity,
+        installmentCount: Int,
+        amountIsTotal: Boolean,
+        scope: SeriesEditScope,
+        accountsById: Map<Long, AccountEntity>
+    ) {
+        val allTxs = db.transactionDao().getAllOnce()
+        val original = allTxs.firstOrNull { it.id == edited.id }
+        val wasAlreadyInstallment = original != null &&
+            original.launchNature == LaunchNature.INSTALLMENT &&
+            (original.installmentTotal ?: 1) > 1
+
+        if (!wasAlreadyInstallment && installmentCount >= 2) {
+            convertToInstallmentSeries(
+                edited = edited,
+                installmentCount = installmentCount,
+                amountIsTotal = amountIsTotal,
+                accountsById = accountsById
+            )
+            return
+        }
+
+        if (wasAlreadyInstallment &&
+            installmentCount >= 2 &&
+            (amountIsTotal || installmentCount != (original?.installmentTotal ?: 1))
+        ) {
+            rebalanceInstallmentSeries(
+                original = original!!,
+                edited = edited,
+                newCount = installmentCount,
+                amountIsTotal = amountIsTotal,
+                allTxs = allTxs,
+                accountsById = accountsById
+            )
+            return
+        }
+
+        updateInstallmentSeriesTransaction(edited, scope, accountsById)
+    }
+
+    private suspend fun convertToInstallmentSeries(
+        edited: TransactionEntity,
+        installmentCount: Int,
+        amountIsTotal: Boolean,
+        accountsById: Map<Long, AccountEntity>
+    ) {
+        val amounts = if (amountIsTotal) {
+            BrazilianFormatters.splitInstallments(edited.amountCents, installmentCount)
+        } else {
+            List(installmentCount) { edited.amountCents }
+        }
+        val groupId = cloudSync.generateLocalId()
+        val baseDesc = SeriesProjectionEngine.stripInstallmentSuffix(edited.description)
+        val sourceIsCard = accountsById[edited.sourceAccountId]?.type == AccountType.CREDIT_CARD
+
+        if (edited.isVirtualProjection) {
+            val oldSeriesId = edited.recurrenceId
+            if (oldSeriesId != null) {
+                skipOccurrenceOnSeries(oldSeriesId, edited, accountsById)
+            }
+            val batch = (1..installmentCount).map { idx ->
+                val dueForIdx = BrazilianFormatters.addMonthsEpochDay(edited.dueEpochDay, idx - 1)
+                val epochForIdx = if (sourceIsCard) {
+                    edited.epochDay
+                } else {
+                    BrazilianFormatters.addMonthsEpochDay(edited.epochDay, idx - 1)
+                }
+                val settledThis = idx == 1 && edited.isSettled
+                edited.copy(
+                    id = cloudSync.generateLocalId(),
+                    description = "$baseDesc $idx/$installmentCount",
+                    amountCents = amounts[idx - 1].coerceAtLeast(1L),
+                    epochDay = epochForIdx,
+                    dueEpochDay = dueForIdx,
+                    isSettled = settledThis,
+                    settledEpochDay = if (settledThis) (edited.settledEpochDay ?: epochForIdx) else null,
+                    launchNature = LaunchNature.INSTALLMENT,
+                    recurrenceId = groupId,
+                    installmentIndex = idx,
+                    installmentTotal = installmentCount,
+                    createdAtMillis = System.currentTimeMillis() + idx
+                )
+            }
+            db.transactionDao().insertAll(batch)
+            batch.forEach { cloudSync.upsertTransaction(it, isNew = true) }
+            return
+        }
+
+        // Atualiza o registro existente como 1/N (mantendo ID e status de pagamento) e cria 2..N
+        val firstInstallment = edited.copy(
+            description = "$baseDesc 1/$installmentCount",
+            amountCents = amounts[0].coerceAtLeast(1L),
+            launchNature = LaunchNature.INSTALLMENT,
+            recurrenceId = groupId,
+            installmentIndex = 1,
+            installmentTotal = installmentCount
+        )
+        db.transactionDao().update(firstInstallment)
+        cloudSync.upsertTransaction(firstInstallment, isNew = false)
+
+        val extraInstallments = (2..installmentCount).map { idx ->
+            val dueForIdx = BrazilianFormatters.addMonthsEpochDay(edited.dueEpochDay, idx - 1)
+            val epochForIdx = if (sourceIsCard) {
+                edited.epochDay
+            } else {
+                BrazilianFormatters.addMonthsEpochDay(edited.epochDay, idx - 1)
+            }
+            edited.copy(
+                id = cloudSync.generateLocalId(),
+                description = "$baseDesc $idx/$installmentCount",
+                amountCents = amounts[idx - 1].coerceAtLeast(1L),
+                epochDay = epochForIdx,
+                dueEpochDay = dueForIdx,
+                isSettled = false,
+                settledEpochDay = null,
+                launchNature = LaunchNature.INSTALLMENT,
+                recurrenceId = groupId,
+                installmentIndex = idx,
+                installmentTotal = installmentCount,
+                createdAtMillis = System.currentTimeMillis() + idx
+            )
+        }
+        if (extraInstallments.isNotEmpty()) {
+            db.transactionDao().insertAll(extraInstallments)
+            extraInstallments.forEach { cloudSync.upsertTransaction(it, isNew = true) }
+        }
+    }
+
+    private suspend fun rebalanceInstallmentSeries(
+        original: TransactionEntity,
+        edited: TransactionEntity,
+        newCount: Int,
+        amountIsTotal: Boolean,
+        allTxs: List<TransactionEntity>,
+        accountsById: Map<Long, AccountEntity>
+    ) {
+        val siblings = findInstallmentSiblings(original, allTxs)
+            .sortedBy { it.installmentIndex ?: Int.MAX_VALUE }
+        val groupId = original.recurrenceId ?: cloudSync.generateLocalId()
+        val baseDesc = SeriesProjectionEngine.stripInstallmentSuffix(edited.description)
+        val amounts = if (amountIsTotal) {
+            BrazilianFormatters.splitInstallments(edited.amountCents, newCount)
+        } else {
+            List(newCount) { edited.amountCents }
+        }
+        val sourceIsCard = accountsById[edited.sourceAccountId]?.type == AccountType.CREDIT_CARD
+        val anchor = siblings.firstOrNull() ?: original
+        val anchorIdx = (anchor.installmentIndex ?: 1).coerceAtLeast(1)
+        val desiredDueDay = LocalDate.ofEpochDay(edited.dueEpochDay).dayOfMonth
+        val baseDueEpochDay = SeriesProjectionEngine.replaceDayOfMonthKeepingMonth(
+            BrazilianFormatters.addMonthsEpochDay(anchor.dueEpochDay, -(anchorIdx - 1)),
+            desiredDueDay
+        )
+        val baseEpochDay = if (sourceIsCard) {
+            anchor.epochDay
+        } else {
+            SeriesProjectionEngine.replaceDayOfMonthKeepingMonth(
+                BrazilianFormatters.addMonthsEpochDay(anchor.epochDay, -(anchorIdx - 1)),
+                desiredDueDay
+            )
+        }
+
+        val siblingsByIndex = siblings.associateBy { it.installmentIndex ?: 0 }
+        val toInsert = mutableListOf<TransactionEntity>()
+
+        for (idx in 1..newCount) {
+            val existing = siblingsByIndex[idx]
+            val dueForIdx = BrazilianFormatters.addMonthsEpochDay(baseDueEpochDay, idx - 1)
+            val epochForIdx = if (sourceIsCard) {
+                baseEpochDay
+            } else {
+                BrazilianFormatters.addMonthsEpochDay(baseEpochDay, idx - 1)
+            }
+            val amt = amounts[idx - 1].coerceAtLeast(1L)
+            if (existing != null) {
+                val updated = existing.copy(
+                    description = "$baseDesc $idx/$newCount",
+                    amountCents = amt,
+                    type = edited.type,
+                    epochDay = epochForIdx,
+                    dueEpochDay = dueForIdx,
+                    isSettled = if (existing.id == edited.id) edited.isSettled else existing.isSettled,
+                    settledEpochDay = if (existing.id == edited.id) edited.settledEpochDay else existing.settledEpochDay,
+                    launchNature = LaunchNature.INSTALLMENT,
+                    recurrenceId = groupId,
+                    installmentIndex = idx,
+                    installmentTotal = newCount,
+                    sourceAccountId = edited.sourceAccountId,
+                    destinationAccountId = edited.destinationAccountId,
+                    categoryId = edited.categoryId,
+                    subcategoryId = edited.subcategoryId,
+                    budgetId = edited.budgetId,
+                    tagsCsv = edited.tagsCsv,
+                    notes = edited.notes
+                )
+                db.transactionDao().update(updated)
+                cloudSync.upsertTransaction(updated, isNew = false)
+            } else {
+                toInsert += edited.copy(
+                    id = cloudSync.generateLocalId(),
+                    description = "$baseDesc $idx/$newCount",
+                    amountCents = amt,
+                    epochDay = epochForIdx,
+                    dueEpochDay = dueForIdx,
+                    isSettled = false,
+                    settledEpochDay = null,
+                    launchNature = LaunchNature.INSTALLMENT,
+                    recurrenceId = groupId,
+                    installmentIndex = idx,
+                    installmentTotal = newCount,
+                    createdAtMillis = System.currentTimeMillis() + idx
+                )
+            }
+        }
+
+        if (toInsert.isNotEmpty()) {
+            db.transactionDao().insertAll(toInsert)
+            toInsert.forEach { cloudSync.upsertTransaction(it, isNew = true) }
+        }
+
+        // Remove parcelas excedentes quando o usuário diminuiu o número de parcelas
+        val toDelete = siblings.filter { (it.installmentIndex ?: Int.MAX_VALUE) > newCount }
+        for (extra in toDelete) {
+            db.transactionDao().delete(extra)
+            cloudSync.deleteTransaction(extra.id)
         }
     }
 

@@ -856,6 +856,9 @@ class FireflyViewModel(
                 editScope = editScope
             )
             snackbarMessage.value = when {
+                transaction.id != 0L && transaction.launchNature == LaunchNature.INSTALLMENT && installmentCount > 1 &&
+                    (amountIsTotal || installmentCount != (transaction.installmentTotal ?: 1)) ->
+                    "Série parcelada atualizada ($installmentCount parcelas em R$)."
                 transaction.id != 0L && editScope == SeriesEditScope.ALL -> "Todos os registros da série foram atualizados."
                 transaction.id != 0L && editScope == SeriesEditScope.THIS_AND_FOLLOWING -> "Atualizado neste mês e nos próximos."
                 transaction.id != 0L -> "Transação atualizada."

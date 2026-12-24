@@ -136,12 +136,15 @@ fun TransactionEditorSheet(
             BrazilianFormatters.formatDateBr(initialTransaction?.settledEpochDay ?: today)
         )
     }
+    val wasOriginallyInstallment = isEditing &&
+        initialTransaction.launchNature == LaunchNature.INSTALLMENT &&
+        (initialTransaction.installmentTotal ?: 1) > 1
     var launchNature by remember { mutableStateOf(initialTransaction?.launchNature ?: LaunchNature.VARIABLE) }
     var fixedFrequency by remember { mutableStateOf(initialFixedFrequency) }
     var installmentsText by remember {
-        mutableStateOf((initialTransaction?.installmentTotal ?: 2).toString())
+        mutableStateOf((initialTransaction?.installmentTotal?.coerceIn(2, 60) ?: 2).toString())
     }
-    var amountIsTotal by remember { mutableStateOf(true) }
+    var amountIsTotal by remember { mutableStateOf(!wasOriginallyInstallment) }
     var saveAsMerchantRule by remember { mutableStateOf(isFromNotification) }
     var pendingSeriesSaveTx by remember { mutableStateOf<TransactionEntity?>(null) }
 
@@ -279,7 +282,7 @@ fun TransactionEditorSheet(
                 onValueChange = { amountText = it; errorMessage = null },
                 label = {
                     Text(
-                        if (!isEditing && launchNature == LaunchNature.INSTALLMENT) {
+                        if (launchNature == LaunchNature.INSTALLMENT) {
                             if (amountIsTotal) "Valor total da compra (R$)" else "Valor de cada parcela (R$)"
                         } else {
                             "Valor (R$)"
@@ -437,7 +440,17 @@ fun TransactionEditorSheet(
                         LaunchNature.entries.forEachIndexed { idx, nat ->
                             SegmentedButton(
                                 selected = launchNature == nat,
-                                onClick = { launchNature = nat },
+                                onClick = {
+                                    launchNature = nat
+                                    if (nat == LaunchNature.INSTALLMENT) {
+                                        if ((installmentsText.toIntOrNull() ?: 0) < 2) {
+                                            installmentsText = "2"
+                                        }
+                                        if (!wasOriginallyInstallment) {
+                                            amountIsTotal = true
+                                        }
+                                    }
+                                },
                                 shape = SegmentedButtonDefaults.itemShape(
                                     index = idx,
                                     count = LaunchNature.entries.size
@@ -461,7 +474,7 @@ fun TransactionEditorSheet(
                             )
                         }
                     }
-                    if (!isEditing && launchNature == LaunchNature.INSTALLMENT) {
+                    if (launchNature == LaunchNature.INSTALLMENT) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -469,7 +482,7 @@ fun TransactionEditorSheet(
                             FilterChip(
                                 selected = amountIsTotal,
                                 onClick = { amountIsTotal = true },
-                                label = { Text("Valor total") },
+                                label = { Text("Valor total (dividir)") },
                                 modifier = Modifier.testTag("installment_mode_total")
                             )
                             FilterChip(
@@ -481,7 +494,10 @@ fun TransactionEditorSheet(
                         }
                         OutlinedTextField(
                             value = installmentsText,
-                            onValueChange = { installmentsText = it.filter(Char::isDigit).take(2) },
+                            onValueChange = {
+                                installmentsText = it.filter(Char::isDigit).take(2)
+                                errorMessage = null
+                            },
                             label = { Text("Quantidade de parcelas (2 a 60)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
@@ -505,16 +521,36 @@ fun TransactionEditorSheet(
                             } else {
                                 "${previewCount}x de ${BrazilianFormatters.formatBrl(previewCents)} • Total: ${BrazilianFormatters.formatBrl(previewCents * previewCount)}"
                             }
+                            val willRebalance = wasOriginallyInstallment && (
+                                amountIsTotal || previewCount != (initialTransaction?.installmentTotal ?: 0)
+                                )
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                             ) {
-                                Text(
-                                    text = previewText,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                )
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = previewText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    if (willRebalance) {
+                                        Text(
+                                            text = "Recalcula todas as parcelas da série mantendo o status de pagamento das existentes.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                        )
+                                    } else if (isEditing && !wasOriginallyInstallment) {
+                                        Text(
+                                            text = "Este lançamento será convertido em $previewCount parcelas mensais.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -751,7 +787,7 @@ fun TransactionEditorSheet(
                         val epochDay = BrazilianFormatters.parseDateBrToEpochDay(dateText)
                         val dueEpochDay = BrazilianFormatters.parseDateBrToEpochDay(dueDateText)
                         val settledEpochDay = if (isSettled) BrazilianFormatters.parseDateBrToEpochDay(settledDateText) else null
-                        val instCount = if (!isEditing && launchNature == LaunchNature.INSTALLMENT) {
+                        val instCount = if (launchNature == LaunchNature.INSTALLMENT) {
                             installmentsText.toIntOrNull() ?: 0
                         } else 1
                         val trimmedDesc = description.trim()
@@ -764,7 +800,7 @@ fun TransactionEditorSheet(
                             epochDay == null -> errorMessage = "Data de lançamento inválida (use DD/MM/AAAA)."
                             dueEpochDay == null -> errorMessage = "Data de vencimento inválida (use DD/MM/AAAA)."
                             isSettled && settledEpochDay == null -> errorMessage = "Data de efetivação inválida (use DD/MM/AAAA)."
-                            !isEditing && launchNature == LaunchNature.INSTALLMENT && instCount !in 2..60 ->
+                            launchNature == LaunchNature.INSTALLMENT && instCount !in 2..60 ->
                                 errorMessage = "Informe entre 2 e 60 parcelas."
                             else -> {
                                 val combinedTags = selectedTags + BrazilianFormatters.parseTagsCsv(extraTagsText)
@@ -791,7 +827,10 @@ fun TransactionEditorSheet(
                                     notes = notes.trim(),
                                     createdAtMillis = initialTransaction?.createdAtMillis ?: System.currentTimeMillis()
                                 )
-                                if (isSeriesItem && launchNature == initialTransaction.launchNature) {
+                                val requiresSeriesRebalance = wasOriginallyInstallment &&
+                                    launchNature == LaunchNature.INSTALLMENT &&
+                                    (amountIsTotal || instCount != (initialTransaction?.installmentTotal ?: 1))
+                                if (isSeriesItem && launchNature == initialTransaction.launchNature && !requiresSeriesRebalance) {
                                     pendingSeriesSaveTx = builtTx
                                 } else {
                                     onSave(
@@ -800,7 +839,7 @@ fun TransactionEditorSheet(
                                         amountIsTotal,
                                         fixedFrequency,
                                         saveAsMerchantRule,
-                                        SeriesEditScope.ONLY_THIS
+                                        if (requiresSeriesRebalance) SeriesEditScope.ALL else SeriesEditScope.ONLY_THIS
                                     )
                                 }
                             }

@@ -1,6 +1,6 @@
 # Julius — Controle Financeiro Pessoal (Android)
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.4.0-D4AF6A?labelColor=0A0C10)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.4.1-D4AF6A?labelColor=0A0C10)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-0B6E53?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
@@ -12,8 +12,9 @@
 
 ---
 
-## Novidades (`1.4.0`)
+## Novidades (`1.4.x`)
 
+- **Parcelamento Completo na Edição (`1.4.1`)**: ao editar qualquer lançamento e escolher **Parcelada**, agora é possível definir a **quantidade de parcelas (`2` a `60`)**, escolher se o valor digitado é o **Valor total da compra (dividido pelas parcelas)** ou o **Valor por parcela** com prévia em tempo real — convertendo lançamentos avulsos/fixos em séries ou recalculando séries existentes preservando o status de pagamento.
 - **Repaginação Visual *Obsidiana & Champanhe* (Private Banking)**: nova identidade visual escura em obsidiana profundo (`#0A0C10`) com superfícies grafite acetinadas, bordas luminosas ultrafinas (`1px`) e acentos em **ouro champanhe escovado (`#D4AF6A`)** — mantendo também contraparte clara refinada (*Porcelana & Champanhe*) configurável nos Ajustes.
 - **Novo Ícone & Monograma `J` Geométrico**: ícone adaptativo do Android, cabeçalho do Painel, menu lateral e tela de login atualizados com o monograma geométrico **`J`** em gradiente champanhe sobre obsidiana metálica.
 - **Barra Inferior Flutuante Translúcida + Botão `+` Metálico**: navegação redesenhada em pílula de vidro fosco flutuante com ícones de traço fino (`Outlined`), brilho radial champanhe na aba ativa e botão **`+`** metálico integrado à barra.
