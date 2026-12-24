@@ -24,6 +24,12 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
@@ -32,6 +38,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,9 +52,11 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AccountEntity
@@ -90,7 +100,7 @@ fun TransactionEditorSheet(
     isFromNotification: Boolean = false,
     onCreateCategoryInline: (CategoryEntity, (Long) -> Unit) -> Unit,
     onCreateSubcategoryInline: (SubcategoryEntity, (Long) -> Unit) -> Unit,
-    onSave: (TransactionEntity, Int, Boolean, RecurrenceFrequency, Boolean, SeriesEditScope) -> Unit,
+    onSave: (TransactionEntity, Int, Int, Boolean, RecurrenceFrequency, Boolean, SeriesEditScope) -> Unit,
     onDuplicate: ((TransactionEntity) -> Unit)? = null,
     onDelete: ((TransactionEntity, SeriesEditScope) -> Unit)?,
     onDismiss: () -> Unit
@@ -141,9 +151,14 @@ fun TransactionEditorSheet(
         (initialTransaction.installmentTotal ?: 1) > 1
     var launchNature by remember { mutableStateOf(initialTransaction?.launchNature ?: LaunchNature.VARIABLE) }
     var fixedFrequency by remember { mutableStateOf(initialFixedFrequency) }
+    var startInstallment by remember {
+        mutableIntStateOf(initialTransaction?.installmentIndex?.coerceIn(1, 60) ?: 1)
+    }
     var installmentsText by remember {
         mutableStateOf((initialTransaction?.installmentTotal?.coerceIn(2, 60) ?: 2).toString())
     }
+    var installmentFrequency by remember { mutableStateOf(RecurrenceFrequency.MONTHLY) }
+    var showInstallmentConfigSheet by remember { mutableStateOf(false) }
     var amountIsTotal by remember { mutableStateOf(!wasOriginallyInstallment) }
     var saveAsMerchantRule by remember { mutableStateOf(isFromNotification) }
     var pendingSeriesSaveTx by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -441,13 +456,17 @@ fun TransactionEditorSheet(
                             SegmentedButton(
                                 selected = launchNature == nat,
                                 onClick = {
+                                    val switchingToInstallment = nat == LaunchNature.INSTALLMENT && launchNature != LaunchNature.INSTALLMENT
                                     launchNature = nat
                                     if (nat == LaunchNature.INSTALLMENT) {
-                                        if ((installmentsText.toIntOrNull() ?: 0) < 2) {
-                                            installmentsText = "2"
-                                        }
+                                        val totalNow = (installmentsText.toIntOrNull() ?: 2).coerceIn(2, 60)
+                                        installmentsText = totalNow.toString()
+                                        if (startInstallment > totalNow) startInstallment = 1
                                         if (!wasOriginallyInstallment) {
                                             amountIsTotal = true
+                                        }
+                                        if (switchingToInstallment) {
+                                            showInstallmentConfigSheet = true
                                         }
                                     }
                                 },
@@ -475,6 +494,79 @@ fun TransactionEditorSheet(
                         }
                     }
                     if (launchNature == LaunchNature.INSTALLMENT) {
+                        val previewCount = (installmentsText.toIntOrNull() ?: 2).coerceIn(2, 60)
+                        val safeStart = startInstallment.coerceIn(1, previewCount)
+                        val remainingCount = (previewCount - safeStart + 1).coerceAtLeast(1)
+
+                        // Cartão clicável "Configurar repetição" (Começar na parcela, Total e Frequência)
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { showInstallmentConfigSheet = true }
+                                .testTag("open_installment_config_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Repeat,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = if (safeStart > 1) {
+                                                "Parcelas $safeStart/$previewCount até $previewCount/$previewCount ($remainingCount restantes)"
+                                            } else {
+                                                "${previewCount}x • ${installmentFrequency.labelPt}"
+                                            },
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            text = if (safeStart > 1) {
+                                                "Frequência: ${installmentFrequency.labelPt} • Toque para ajustar"
+                                            } else {
+                                                "Começar na parcela $safeStart • Toque para configurar"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Tune,
+                                        contentDescription = "Configurar repetição",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Configurar",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -492,37 +584,20 @@ fun TransactionEditorSheet(
                                 modifier = Modifier.testTag("installment_mode_each")
                             )
                         }
-                        OutlinedTextField(
-                            value = installmentsText,
-                            onValueChange = {
-                                installmentsText = it.filter(Char::isDigit).take(2)
-                                errorMessage = null
-                            },
-                            label = { Text("Quantidade de parcelas (2 a 60)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("tx_installments_input")
-                        )
+
                         val previewCents = BrazilianFormatters.parseBrlToCents(amountText)
-                        val previewCount = installmentsText.toIntOrNull() ?: 0
-                        if (previewCents != null && previewCents > 0L && previewCount in 2..60) {
-                            val previewText = if (amountIsTotal) {
-                                val parts = BrazilianFormatters.splitInstallments(previewCents, previewCount)
-                                val first = parts.first()
-                                val rest = parts.last()
-                                if (first != rest) {
-                                    "1ª parcela ${BrazilianFormatters.formatBrl(first)} + ${previewCount - 1}x de ${BrazilianFormatters.formatBrl(rest)}"
-                                } else {
-                                    "${previewCount}x de ${BrazilianFormatters.formatBrl(first)} (total ${BrazilianFormatters.formatBrl(previewCents)})"
-                                }
-                            } else {
-                                "${previewCount}x de ${BrazilianFormatters.formatBrl(previewCents)} • Total: ${BrazilianFormatters.formatBrl(previewCents * previewCount)}"
-                            }
+                        if (previewCents != null && previewCents > 0L) {
+                            val previewText = buildInstallmentPreviewText(
+                                amountCents = previewCents,
+                                startInstallment = safeStart,
+                                totalInstallments = previewCount,
+                                amountIsTotal = amountIsTotal
+                            )
                             val willRebalance = wasOriginallyInstallment && (
-                                amountIsTotal || previewCount != (initialTransaction?.installmentTotal ?: 0)
+                                amountIsTotal ||
+                                    previewCount != (initialTransaction?.installmentTotal ?: 0) ||
+                                    safeStart != (initialTransaction?.installmentIndex ?: 1) ||
+                                    installmentFrequency != RecurrenceFrequency.MONTHLY
                                 )
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -545,7 +620,7 @@ fun TransactionEditorSheet(
                                         )
                                     } else if (isEditing && !wasOriginallyInstallment) {
                                         Text(
-                                            text = "Este lançamento será convertido em $previewCount parcelas mensais.",
+                                            text = "Este lançamento será convertido em $remainingCount parcela(s) (${safeStart}/$previewCount até $previewCount/$previewCount).",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                                         )
@@ -827,17 +902,31 @@ fun TransactionEditorSheet(
                                     notes = notes.trim(),
                                     createdAtMillis = initialTransaction?.createdAtMillis ?: System.currentTimeMillis()
                                 )
+                                val safeStart = if (launchNature == LaunchNature.INSTALLMENT) {
+                                    startInstallment.coerceIn(1, instCount.coerceAtLeast(1))
+                                } else 1
+                                val effectiveFrequency = if (launchNature == LaunchNature.INSTALLMENT) {
+                                    installmentFrequency
+                                } else {
+                                    fixedFrequency
+                                }
                                 val requiresSeriesRebalance = wasOriginallyInstallment &&
                                     launchNature == LaunchNature.INSTALLMENT &&
-                                    (amountIsTotal || instCount != (initialTransaction?.installmentTotal ?: 1))
+                                    (
+                                        amountIsTotal ||
+                                            instCount != (initialTransaction?.installmentTotal ?: 1) ||
+                                            safeStart != (initialTransaction?.installmentIndex ?: 1) ||
+                                            installmentFrequency != RecurrenceFrequency.MONTHLY
+                                        )
                                 if (isSeriesItem && launchNature == initialTransaction.launchNature && !requiresSeriesRebalance) {
                                     pendingSeriesSaveTx = builtTx
                                 } else {
                                     onSave(
                                         builtTx,
+                                        safeStart,
                                         instCount,
                                         amountIsTotal,
-                                        fixedFrequency,
+                                        effectiveFrequency,
                                         saveAsMerchantRule,
                                         if (requiresSeriesRebalance) SeriesEditScope.ALL else SeriesEditScope.ONLY_THIS
                                     )
@@ -855,6 +944,25 @@ fun TransactionEditorSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
         }
+    }
+
+    if (showInstallmentConfigSheet) {
+        val currentTotal = (installmentsText.toIntOrNull() ?: 2).coerceIn(2, 60)
+        InstallmentConfigModalSheet(
+            initialStartInstallment = startInstallment.coerceIn(1, currentTotal),
+            initialTotalInstallments = currentTotal,
+            initialFrequency = installmentFrequency,
+            initialAmountIsTotal = amountIsTotal,
+            amountCents = BrazilianFormatters.parseBrlToCents(amountText),
+            onConfirm = { newStart, newTotal, newFreq, newAmountIsTotal ->
+                startInstallment = newStart
+                installmentsText = newTotal.toString()
+                installmentFrequency = newFreq
+                amountIsTotal = newAmountIsTotal
+                showInstallmentConfigSheet = false
+            },
+            onDismiss = { showInstallmentConfigSheet = false }
+        )
     }
 
     if (showInlineCategoryDialog) {
@@ -898,6 +1006,7 @@ fun TransactionEditorSheet(
                 pendingSeriesSaveTx = null
                 onSave(
                     draftTx,
+                    startInstallment,
                     1,
                     amountIsTotal,
                     fixedFrequency,
@@ -1126,3 +1235,319 @@ fun BudgetDropdownField(
         }
     }
 }
+
+private fun buildInstallmentPreviewText(
+    amountCents: Long,
+    startInstallment: Int,
+    totalInstallments: Int,
+    amountIsTotal: Boolean
+): String {
+    val safeTotal = totalInstallments.coerceIn(2, 60)
+    val safeStart = startInstallment.coerceIn(1, safeTotal)
+    val remainingCount = (safeTotal - safeStart + 1).coerceAtLeast(1)
+
+    return if (amountIsTotal) {
+        val parts = BrazilianFormatters.splitInstallments(amountCents, safeTotal)
+        val firstSelected = parts[safeStart - 1]
+        val rest = parts.last()
+        if (safeStart == 1) {
+            if (firstSelected != rest) {
+                "1ª parcela ${BrazilianFormatters.formatBrl(firstSelected)} + ${safeTotal - 1}x de ${BrazilianFormatters.formatBrl(rest)}"
+            } else {
+                "${safeTotal}x de ${BrazilianFormatters.formatBrl(firstSelected)} (total ${BrazilianFormatters.formatBrl(amountCents)})"
+            }
+        } else {
+            val remainingSum = parts.subList(safeStart - 1, safeTotal).sum()
+            "$remainingCount parcelas ($safeStart/$safeTotal a $safeTotal/$safeTotal) de ${BrazilianFormatters.formatBrl(rest)} • Restante: ${BrazilianFormatters.formatBrl(remainingSum)}"
+        }
+    } else {
+        if (safeStart == 1) {
+            "${safeTotal}x de ${BrazilianFormatters.formatBrl(amountCents)} • Total: ${BrazilianFormatters.formatBrl(amountCents * safeTotal)}"
+        } else {
+            "$remainingCount parcelas ($safeStart/$safeTotal a $safeTotal/$safeTotal) de ${BrazilianFormatters.formatBrl(amountCents)} • Restante: ${BrazilianFormatters.formatBrl(amountCents * remainingCount)}"
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InstallmentConfigModalSheet(
+    initialStartInstallment: Int,
+    initialTotalInstallments: Int,
+    initialFrequency: RecurrenceFrequency,
+    initialAmountIsTotal: Boolean,
+    amountCents: Long?,
+    onConfirm: (startInstallment: Int, totalInstallments: Int, frequency: RecurrenceFrequency, amountIsTotal: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var total by remember { mutableIntStateOf(initialTotalInstallments.coerceIn(2, 60)) }
+    var start by remember { mutableIntStateOf(initialStartInstallment.coerceIn(1, total)) }
+    var frequency by remember { mutableStateOf(initialFrequency) }
+    var freqExpanded by remember { mutableStateOf(false) }
+    var amountIsTotal by remember { mutableStateOf(initialAmountIsTotal) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "Configurar repetição",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            // 1. Começar na parcela (stepper ⌄  1  ⌃)
+            InstallmentStepperRow(
+                icon = Icons.Outlined.PlayArrow,
+                label = "Começar na parcela",
+                value = start,
+                minValue = 1,
+                maxValue = total,
+                onValueChange = { start = it },
+                testTagPrefix = "installment_start"
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // 2. Total de parcelas (stepper ⌄  2  ⌃)
+            InstallmentStepperRow(
+                icon = Icons.Outlined.Repeat,
+                label = "Total de parcelas",
+                value = total,
+                minValue = 2,
+                maxValue = 60,
+                onValueChange = { newTotal ->
+                    total = newTotal
+                    if (start > newTotal) start = newTotal
+                },
+                testTagPrefix = "installment_total"
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // 3. Frequência (dropdown Mensal / Semanal / Bimestral / Trimestral / Anual)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.EventRepeat,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = "Frequência",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
+                ExposedDropdownMenuBox(
+                    expanded = freqExpanded,
+                    onExpandedChange = { freqExpanded = !freqExpanded }
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .testTag("installment_frequency_dropdown")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = frequency.labelPt,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    ExposedDropdownMenu(
+                        expanded = freqExpanded,
+                        onDismissRequest = { freqExpanded = false }
+                    ) {
+                        RecurrenceFrequency.entries.forEach { freq ->
+                            DropdownMenuItem(
+                                text = { Text(freq.labelPt) },
+                                onClick = {
+                                    frequency = freq
+                                    freqExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // 4. Modo do valor (Valor total vs Valor por parcela)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "O valor digitado corresponde a:",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = amountIsTotal,
+                        onClick = { amountIsTotal = true },
+                        label = { Text("Valor total (dividir)") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = !amountIsTotal,
+                        onClick = { amountIsTotal = false },
+                        label = { Text("Valor por parcela") },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            if (amountCents != null && amountCents > 0L) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                ) {
+                    Text(
+                        text = buildInstallmentPreviewText(
+                            amountCents = amountCents,
+                            startInstallment = start,
+                            totalInstallments = total,
+                            amountIsTotal = amountIsTotal
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancelar")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = { onConfirm(start, total, frequency, amountIsTotal) },
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.testTag("installment_config_confirm")
+                ) {
+                    Text("Concluído")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstallmentStepperRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: Int,
+    minValue: Int,
+    maxValue: Int,
+    onValueChange: (Int) -> Unit,
+    testTagPrefix: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            IconButton(
+                onClick = { if (value > minValue) onValueChange(value - 1) },
+                enabled = value > minValue,
+                modifier = Modifier
+                    .size(38.dp)
+                    .testTag("${testTagPrefix}_dec")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = "Diminuir $label",
+                    tint = if (value > minValue) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                )
+            }
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = PlusJakartaSansFamily,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .width(34.dp)
+                    .testTag("${testTagPrefix}_value")
+            )
+            IconButton(
+                onClick = { if (value < maxValue) onValueChange(value + 1) },
+                enabled = value < maxValue,
+                modifier = Modifier
+                    .size(38.dp)
+                    .testTag("${testTagPrefix}_inc")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = "Aumentar $label",
+                    tint = if (value < maxValue) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                )
+            }
+        }
+    }
+}
+

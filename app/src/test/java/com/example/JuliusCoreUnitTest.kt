@@ -610,7 +610,22 @@ class JuliusCoreUnitTest {
         val base = com.example.util.SeriesProjectionEngine.stripInstallmentSuffix("Notebook Dell 2/3")
         assertEquals("Notebook Dell", base)
         assertEquals("Notebook Dell 1/6", "$base 1/6")
+
+        // Começar na parcela 4 de 10 (7 parcelas restantes) + frequência bimestral
+        val parts10 = BrazilianFormatters.splitInstallments(100_000L, 10)
+        val remaining = parts10.subList(4 - 1, 10)
+        assertEquals(7, remaining.size)
+        assertEquals(70_000L, remaining.sum())
+
+        val anchor = LocalDate.of(2027, 1, 10)
+        val step2Bimonthly = com.example.util.SeriesProjectionEngine.stepDate(
+            anchor,
+            com.example.data.model.RecurrenceFrequency.BIMONTHLY,
+            2L
+        )
+        assertEquals(LocalDate.of(2027, 5, 10), step2Bimonthly)
     }
 }
+
 
 

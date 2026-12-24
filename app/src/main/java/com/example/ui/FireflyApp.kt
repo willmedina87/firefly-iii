@@ -859,9 +859,10 @@ fun FireflyApp(
             onCreateSubcategoryInline = { sub, onSaved ->
                 viewModel.saveSubcategory(sub, onSaved)
             },
-            onSave = { tx, installmentCount, amountIsTotal, fixedFreq, saveAsRule, editScope ->
+            onSave = { tx, startInst, installmentCount, amountIsTotal, fixedFreq, saveAsRule, editScope ->
                 viewModel.saveTransaction(
                     transaction = tx,
+                    startInstallment = startInst,
                     installmentCount = installmentCount,
                     amountIsTotal = amountIsTotal,
                     fixedFrequency = fixedFreq,

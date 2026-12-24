@@ -842,6 +842,7 @@ class FireflyViewModel(
 
     fun saveTransaction(
         transaction: TransactionEntity,
+        startInstallment: Int = 1,
         installmentCount: Int = 1,
         amountIsTotal: Boolean = false,
         fixedFrequency: RecurrenceFrequency = RecurrenceFrequency.MONTHLY,
@@ -850,18 +851,21 @@ class FireflyViewModel(
         viewModelScope.launch {
             repository.saveTransaction(
                 transaction = transaction,
+                startInstallment = startInstallment,
                 installmentCount = installmentCount,
                 amountIsTotal = amountIsTotal,
                 fixedFrequency = fixedFrequency,
                 editScope = editScope
             )
+            val createdCount = (installmentCount - startInstallment.coerceIn(1, installmentCount.coerceAtLeast(1)) + 1).coerceAtLeast(1)
             snackbarMessage.value = when {
                 transaction.id != 0L && transaction.launchNature == LaunchNature.INSTALLMENT && installmentCount > 1 &&
-                    (amountIsTotal || installmentCount != (transaction.installmentTotal ?: 1)) ->
-                    "Série parcelada atualizada ($installmentCount parcelas em R$)."
+                    (amountIsTotal || installmentCount != (transaction.installmentTotal ?: 1) || startInstallment != (transaction.installmentIndex ?: 1)) ->
+                    "Série parcelada atualizada ($createdCount parcela(s) de $startInstallment/$installmentCount a $installmentCount/$installmentCount)."
                 transaction.id != 0L && editScope == SeriesEditScope.ALL -> "Todos os registros da série foram atualizados."
                 transaction.id != 0L && editScope == SeriesEditScope.THIS_AND_FOLLOWING -> "Atualizado neste mês e nos próximos."
                 transaction.id != 0L -> "Transação atualizada."
+                installmentCount > 1 && startInstallment > 1 -> "$createdCount parcelas registradas ($startInstallment/$installmentCount a $installmentCount/$installmentCount)."
                 installmentCount > 1 -> "$installmentCount parcelas registradas em R$."
                 transaction.launchNature == LaunchNature.FIXED -> "${transaction.type.labelPt} fixa registrada (projetada para os próximos meses)."
                 else -> "${transaction.type.labelPt} registrada em R$."

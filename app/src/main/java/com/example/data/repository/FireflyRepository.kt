@@ -482,6 +482,7 @@ class FireflyRepository(
 
     suspend fun saveTransaction(
         transaction: TransactionEntity,
+        startInstallment: Int = 1,
         installmentCount: Int = 1,
         amountIsTotal: Boolean = false,
         fixedFrequency: RecurrenceFrequency = RecurrenceFrequency.MONTHLY,
@@ -497,6 +498,7 @@ class FireflyRepository(
         if (cleanTransaction.id == 0L) {
             when {
                 cleanTransaction.launchNature == LaunchNature.INSTALLMENT && installmentCount > 1 -> {
+                    val safeStart = startInstallment.coerceIn(1, installmentCount)
                     val amounts = if (amountIsTotal) {
                         BrazilianFormatters.splitInstallments(cleanTransaction.amountCents, installmentCount)
                     } else {
@@ -504,14 +506,17 @@ class FireflyRepository(
                     }
                     val groupId = cloudSync.generateLocalId()
                     val baseDesc = SeriesProjectionEngine.stripInstallmentSuffix(cleanTransaction.description)
-                    val batch = (1..installmentCount).map { idx ->
-                        val dueForInstallment = BrazilianFormatters.addMonthsEpochDay(cleanTransaction.dueEpochDay, idx - 1)
+                    val baseDueDate = LocalDate.ofEpochDay(cleanTransaction.dueEpochDay)
+                    val baseEpochDate = LocalDate.ofEpochDay(cleanTransaction.epochDay)
+                    val batch = (safeStart..installmentCount).map { idx ->
+                        val step = (idx - safeStart).toLong()
+                        val dueForInstallment = SeriesProjectionEngine.stepDate(baseDueDate, fixedFrequency, step).toEpochDay()
                         val epochForInstallment = if (sourceIsCard) {
                             cleanTransaction.epochDay
                         } else {
-                            BrazilianFormatters.addMonthsEpochDay(cleanTransaction.epochDay, idx - 1)
+                            SeriesProjectionEngine.stepDate(baseEpochDate, fixedFrequency, step).toEpochDay()
                         }
-                        val settledThis = idx == 1 && cleanTransaction.isSettled
+                        val settledThis = idx == safeStart && cleanTransaction.isSettled
                         cleanTransaction.copy(
                             id = cloudSync.generateLocalId(),
                             description = "$baseDesc $idx/$installmentCount",
@@ -616,8 +621,10 @@ class FireflyRepository(
                 cleanTransaction.launchNature == LaunchNature.INSTALLMENT -> {
                     handleEditedInstallmentTransaction(
                         edited = cleanTransaction,
+                        startInstallment = startInstallment,
                         installmentCount = installmentCount,
                         amountIsTotal = amountIsTotal,
+                        frequency = fixedFrequency,
                         scope = editScope,
                         accountsById = accountsById
                     )
@@ -874,8 +881,10 @@ class FireflyRepository(
 
     private suspend fun handleEditedInstallmentTransaction(
         edited: TransactionEntity,
+        startInstallment: Int,
         installmentCount: Int,
         amountIsTotal: Boolean,
+        frequency: RecurrenceFrequency,
         scope: SeriesEditScope,
         accountsById: Map<Long, AccountEntity>
     ) {
@@ -888,22 +897,32 @@ class FireflyRepository(
         if (!wasAlreadyInstallment && installmentCount >= 2) {
             convertToInstallmentSeries(
                 edited = edited,
+                startInstallment = startInstallment,
                 installmentCount = installmentCount,
                 amountIsTotal = amountIsTotal,
+                frequency = frequency,
                 accountsById = accountsById
             )
             return
         }
 
         if (wasAlreadyInstallment &&
+            original != null &&
             installmentCount >= 2 &&
-            (amountIsTotal || installmentCount != (original?.installmentTotal ?: 1))
+            (
+                amountIsTotal ||
+                    installmentCount != (original.installmentTotal ?: 1) ||
+                    startInstallment != (original.installmentIndex ?: 1) ||
+                    frequency != RecurrenceFrequency.MONTHLY
+                )
         ) {
             rebalanceInstallmentSeries(
-                original = original!!,
+                original = original,
                 edited = edited,
+                startInstallment = startInstallment,
                 newCount = installmentCount,
                 amountIsTotal = amountIsTotal,
+                frequency = frequency,
                 allTxs = allTxs,
                 accountsById = accountsById
             )
@@ -915,10 +934,13 @@ class FireflyRepository(
 
     private suspend fun convertToInstallmentSeries(
         edited: TransactionEntity,
+        startInstallment: Int,
         installmentCount: Int,
         amountIsTotal: Boolean,
+        frequency: RecurrenceFrequency,
         accountsById: Map<Long, AccountEntity>
     ) {
+        val safeStart = startInstallment.coerceIn(1, installmentCount)
         val amounts = if (amountIsTotal) {
             BrazilianFormatters.splitInstallments(edited.amountCents, installmentCount)
         } else {
@@ -927,20 +949,23 @@ class FireflyRepository(
         val groupId = cloudSync.generateLocalId()
         val baseDesc = SeriesProjectionEngine.stripInstallmentSuffix(edited.description)
         val sourceIsCard = accountsById[edited.sourceAccountId]?.type == AccountType.CREDIT_CARD
+        val baseDueDate = LocalDate.ofEpochDay(edited.dueEpochDay)
+        val baseEpochDate = LocalDate.ofEpochDay(edited.epochDay)
 
         if (edited.isVirtualProjection) {
             val oldSeriesId = edited.recurrenceId
             if (oldSeriesId != null) {
                 skipOccurrenceOnSeries(oldSeriesId, edited, accountsById)
             }
-            val batch = (1..installmentCount).map { idx ->
-                val dueForIdx = BrazilianFormatters.addMonthsEpochDay(edited.dueEpochDay, idx - 1)
+            val batch = (safeStart..installmentCount).map { idx ->
+                val step = (idx - safeStart).toLong()
+                val dueForIdx = SeriesProjectionEngine.stepDate(baseDueDate, frequency, step).toEpochDay()
                 val epochForIdx = if (sourceIsCard) {
                     edited.epochDay
                 } else {
-                    BrazilianFormatters.addMonthsEpochDay(edited.epochDay, idx - 1)
+                    SeriesProjectionEngine.stepDate(baseEpochDate, frequency, step).toEpochDay()
                 }
-                val settledThis = idx == 1 && edited.isSettled
+                val settledThis = idx == safeStart && edited.isSettled
                 edited.copy(
                     id = cloudSync.generateLocalId(),
                     description = "$baseDesc $idx/$installmentCount",
@@ -961,24 +986,25 @@ class FireflyRepository(
             return
         }
 
-        // Atualiza o registro existente como 1/N (mantendo ID e status de pagamento) e cria 2..N
+        // Atualiza o registro existente como safeStart/N (mantendo ID e status de pagamento) e cria (safeStart+1)..N
         val firstInstallment = edited.copy(
-            description = "$baseDesc 1/$installmentCount",
-            amountCents = amounts[0].coerceAtLeast(1L),
+            description = "$baseDesc $safeStart/$installmentCount",
+            amountCents = amounts[safeStart - 1].coerceAtLeast(1L),
             launchNature = LaunchNature.INSTALLMENT,
             recurrenceId = groupId,
-            installmentIndex = 1,
+            installmentIndex = safeStart,
             installmentTotal = installmentCount
         )
         db.transactionDao().update(firstInstallment)
         cloudSync.upsertTransaction(firstInstallment, isNew = false)
 
-        val extraInstallments = (2..installmentCount).map { idx ->
-            val dueForIdx = BrazilianFormatters.addMonthsEpochDay(edited.dueEpochDay, idx - 1)
+        val extraInstallments = ((safeStart + 1)..installmentCount).map { idx ->
+            val step = (idx - safeStart).toLong()
+            val dueForIdx = SeriesProjectionEngine.stepDate(baseDueDate, frequency, step).toEpochDay()
             val epochForIdx = if (sourceIsCard) {
                 edited.epochDay
             } else {
-                BrazilianFormatters.addMonthsEpochDay(edited.epochDay, idx - 1)
+                SeriesProjectionEngine.stepDate(baseEpochDate, frequency, step).toEpochDay()
             }
             edited.copy(
                 id = cloudSync.generateLocalId(),
@@ -1004,11 +1030,14 @@ class FireflyRepository(
     private suspend fun rebalanceInstallmentSeries(
         original: TransactionEntity,
         edited: TransactionEntity,
+        startInstallment: Int,
         newCount: Int,
         amountIsTotal: Boolean,
+        frequency: RecurrenceFrequency,
         allTxs: List<TransactionEntity>,
         accountsById: Map<Long, AccountEntity>
     ) {
+        val safeStart = startInstallment.coerceIn(1, newCount)
         val siblings = findInstallmentSiblings(original, allTxs)
             .sortedBy { it.installmentIndex ?: Int.MAX_VALUE }
         val groupId = original.recurrenceId ?: cloudSync.generateLocalId()
@@ -1020,31 +1049,34 @@ class FireflyRepository(
         }
         val sourceIsCard = accountsById[edited.sourceAccountId]?.type == AccountType.CREDIT_CARD
         val anchor = siblings.firstOrNull() ?: original
-        val anchorIdx = (anchor.installmentIndex ?: 1).coerceAtLeast(1)
+        val anchorIdx = (anchor.installmentIndex ?: safeStart).coerceIn(safeStart, newCount)
         val desiredDueDay = LocalDate.ofEpochDay(edited.dueEpochDay).dayOfMonth
         val baseDueEpochDay = SeriesProjectionEngine.replaceDayOfMonthKeepingMonth(
-            BrazilianFormatters.addMonthsEpochDay(anchor.dueEpochDay, -(anchorIdx - 1)),
+            SeriesProjectionEngine.stepDate(LocalDate.ofEpochDay(anchor.dueEpochDay), frequency, -(anchorIdx - safeStart).toLong()).toEpochDay(),
             desiredDueDay
         )
         val baseEpochDay = if (sourceIsCard) {
             anchor.epochDay
         } else {
             SeriesProjectionEngine.replaceDayOfMonthKeepingMonth(
-                BrazilianFormatters.addMonthsEpochDay(anchor.epochDay, -(anchorIdx - 1)),
+                SeriesProjectionEngine.stepDate(LocalDate.ofEpochDay(anchor.epochDay), frequency, -(anchorIdx - safeStart).toLong()).toEpochDay(),
                 desiredDueDay
             )
         }
+        val baseDueDate = LocalDate.ofEpochDay(baseDueEpochDay)
+        val baseEpochDate = LocalDate.ofEpochDay(baseEpochDay)
 
         val siblingsByIndex = siblings.associateBy { it.installmentIndex ?: 0 }
         val toInsert = mutableListOf<TransactionEntity>()
 
-        for (idx in 1..newCount) {
+        for (idx in safeStart..newCount) {
             val existing = siblingsByIndex[idx]
-            val dueForIdx = BrazilianFormatters.addMonthsEpochDay(baseDueEpochDay, idx - 1)
+            val step = (idx - safeStart).toLong()
+            val dueForIdx = SeriesProjectionEngine.stepDate(baseDueDate, frequency, step).toEpochDay()
             val epochForIdx = if (sourceIsCard) {
                 baseEpochDay
             } else {
-                BrazilianFormatters.addMonthsEpochDay(baseEpochDay, idx - 1)
+                SeriesProjectionEngine.stepDate(baseEpochDate, frequency, step).toEpochDay()
             }
             val amt = amounts[idx - 1].coerceAtLeast(1L)
             if (existing != null) {
@@ -1093,8 +1125,11 @@ class FireflyRepository(
             toInsert.forEach { cloudSync.upsertTransaction(it, isNew = true) }
         }
 
-        // Remove parcelas excedentes quando o usuário diminuiu o número de parcelas
-        val toDelete = siblings.filter { (it.installmentIndex ?: Int.MAX_VALUE) > newCount }
+        // Remove parcelas fora do novo intervalo [safeStart..newCount]
+        val toDelete = siblings.filter {
+            val idx = it.installmentIndex ?: Int.MAX_VALUE
+            idx < safeStart || idx > newCount
+        }
         for (extra in toDelete) {
             db.transactionDao().delete(extra)
             cloudSync.deleteTransaction(extra.id)

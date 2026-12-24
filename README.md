@@ -1,6 +1,6 @@
 # Julius — Controle Financeiro Pessoal (Android)
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.4.1-D4AF6A?labelColor=0A0C10)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.4.2-D4AF6A?labelColor=0A0C10)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-0B6E53?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
@@ -14,7 +14,8 @@
 
 ## Novidades (`1.4.x`)
 
-- **Parcelamento Completo na Edição (`1.4.1`)**: ao editar qualquer lançamento e escolher **Parcelada**, agora é possível definir a **quantidade de parcelas (`2` a `60`)**, escolher se o valor digitado é o **Valor total da compra (dividido pelas parcelas)** ou o **Valor por parcela** com prévia em tempo real — convertendo lançamentos avulsos/fixos em séries ou recalculando séries existentes preservando o status de pagamento.
+- **Configurador Interativo de Parcelamento (`1.4.2`)**: ao selecionar **Parcelada** (na criação ou edição), abre a folha **Configurar repetição** com seletores `⌄ / ⌃` para **Começar na parcela** (ideal para compras já em andamento, ex.: `4/10` até `10/10`), **Total de parcelas (`2` a `60`)**, **Frequência** (*Mensal, Semanal, Bimestral, Trimestral, Anual* ou *Diária*) e modo **Valor total (dividir)** vs. **Valor por parcela** com prévia em tempo real.
+- **Parcelamento Completo na Edição (`1.4.1`)**: converta lançamentos avulsos/fixos em séries parceladas ou recalcule séries existentes preservando o status de pagamento das parcelas anteriores.
 - **Repaginação Visual *Obsidiana & Champanhe* (Private Banking)**: nova identidade visual escura em obsidiana profundo (`#0A0C10`) com superfícies grafite acetinadas, bordas luminosas ultrafinas (`1px`) e acentos em **ouro champanhe escovado (`#D4AF6A`)** — mantendo também contraparte clara refinada (*Porcelana & Champanhe*) configurável nos Ajustes.
 - **Novo Ícone & Monograma `J` Geométrico**: ícone adaptativo do Android, cabeçalho do Painel, menu lateral e tela de login atualizados com o monograma geométrico **`J`** em gradiente champanhe sobre obsidiana metálica.
 - **Barra Inferior Flutuante Translúcida + Botão `+` Metálico**: navegação redesenhada em pílula de vidro fosco flutuante com ícones de traço fino (`Outlined`), brilho radial champanhe na aba ativa e botão **`+`** metálico integrado à barra.
