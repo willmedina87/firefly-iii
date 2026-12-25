@@ -171,6 +171,12 @@ class MainActivity : FragmentActivity() {
                                 onToggleBillReminders = { enabled ->
                                     appPreferences.setBillRemindersEnabled(enabled)
                                 },
+                                onSaveReportCardsOrder = { order ->
+                                    appPreferences.setReportCardsOrder(order)
+                                },
+                                onResetReportCardsOrder = {
+                                    appPreferences.resetReportCardsOrder()
+                                },
                                 onConnectGoogleAccount = {
                                     appPreferences.setOfflineOnlyMode(false)
                                 },

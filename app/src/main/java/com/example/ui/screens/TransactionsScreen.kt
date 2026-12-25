@@ -66,6 +66,7 @@ import com.example.data.model.TransactionDisplay
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.ui.FireflyUiState
+import com.example.ui.FireflyViewModel
 import com.example.ui.TransactionFilterState
 import com.example.ui.components.BrDateField
 import com.example.ui.components.BrlAmountText
@@ -73,7 +74,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MonthSelectorBar
 import com.example.ui.components.PendingNotificationsBanner
 import com.example.ui.components.SeriesScopeSelectionDialog
-import com.example.ui.components.TransactionRowItem
+import com.example.ui.components.SwipeableTransactionRow
 import com.example.ui.theme.LocalJuliusColors
 import com.example.util.BrazilianFormatters
 
@@ -123,9 +124,17 @@ fun TransactionsScreen(
         filter.launchNature != null ||
         advancedFilterCount > 0
 
-    // Agrupamento cronológico por dia (data efetiva: vencimento no cartão, lançamento nas demais contas)
-    val groupedByDay = remember(items) {
-        items.groupBy { txDisp ->
+    // Lançamentos avulsos/variáveis primeiro (mais recentes -> mais antigos), seguidos por Fixas e Parceladas
+    val (variableItems, fixedInstallmentItems) = remember(items) {
+        FireflyViewModel.partitionVariableAndRecurring(items)
+    }
+    val variableGroupedByDay = remember(variableItems) {
+        variableItems.groupBy { txDisp ->
+            if (txDisp.isCreditCard) txDisp.transaction.dueEpochDay else txDisp.transaction.epochDay
+        }.entries.sortedByDescending { it.key }
+    }
+    val fixedInstallmentGroupedByDay = remember(fixedInstallmentItems) {
+        fixedInstallmentItems.groupBy { txDisp ->
             if (txDisp.isCreditCard) txDisp.transaction.dueEpochDay else txDisp.transaction.epochDay
         }.entries.sortedByDescending { it.key }
     }
@@ -453,7 +462,7 @@ fun TransactionsScreen(
                 )
             }
         } else {
-            groupedByDay.forEach { (epochDay, dayTxs) ->
+            variableGroupedByDay.forEach { (epochDay, dayTxs) ->
                 val dayNet = dayTxs.sumOf {
                     when (it.transaction.type) {
                         TransactionType.INCOME -> it.transaction.amountCents
@@ -461,7 +470,7 @@ fun TransactionsScreen(
                         TransactionType.TRANSFER -> 0L
                     }
                 }
-                item(key = "day_header_$epochDay") {
+                item(key = "var_day_header_$epochDay") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -487,91 +496,110 @@ fun TransactionsScreen(
                     }
                 }
 
-                items(dayTxs, key = { it.transaction.id }) { txDisplay ->
+                items(dayTxs, key = { "var_tx_${it.transaction.id}" }) { txDisplay ->
                     val tx = txDisplay.transaction
                     val isSeriesTx = (tx.launchNature == LaunchNature.FIXED && tx.recurrenceId != null) ||
                         (tx.launchNature == LaunchNature.INSTALLMENT && (tx.installmentTotal ?: 1) > 1)
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { value ->
-                            when (value) {
-                                SwipeToDismissBoxValue.StartToEnd -> {
-                                    onToggleSettled(tx)
-                                    false
-                                }
-                                SwipeToDismissBoxValue.EndToStart -> {
-                                    if (isSeriesTx) {
-                                        pendingSeriesDeleteTx = tx
-                                        false
-                                    } else {
-                                        onSwipeDeleteTransaction(tx, SeriesEditScope.ONLY_THIS)
-                                        true
-                                    }
-                                }
-                                SwipeToDismissBoxValue.Settled -> false
+                    SwipeableTransactionRow(
+                        item = txDisplay,
+                        onClick = { onEditTransaction(txDisplay) },
+                        onToggleSettled = { onToggleSettled(tx) },
+                        onSwipeDelete = {
+                            if (isSeriesTx) {
+                                pendingSeriesDeleteTx = tx
+                                false
+                            } else {
+                                onSwipeDeleteTransaction(tx, SeriesEditScope.ONLY_THIS)
+                                true
                             }
                         }
                     )
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        backgroundContent = {
-                            val direction = dismissState.dismissDirection
-                            val bgColor = when (direction) {
-                                SwipeToDismissBoxValue.StartToEnd -> colors.income.copy(alpha = 0.22f)
-                                SwipeToDismissBoxValue.EndToStart -> colors.expense.copy(alpha = 0.22f)
-                                SwipeToDismissBoxValue.Settled -> Color.Transparent
-                            }
-                            val alignment = when (direction) {
-                                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
-                                else -> Alignment.CenterEnd
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(bgColor)
-                                    .padding(horizontal = 20.dp),
-                                contentAlignment = alignment
-                            ) {
-                                if (direction == SwipeToDismissBoxValue.StartToEnd) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.CheckCircle,
-                                            contentDescription = "Alternar status",
-                                            tint = colors.income
-                                        )
-                                        Text(
-                                            text = if (txDisplay.transaction.isSettled) "Marcar pendente" else "Efetivar",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.income
-                                        )
-                                    }
-                                } else if (direction == SwipeToDismissBoxValue.EndToStart) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = "Excluir",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.expense
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Filled.Delete,
-                                            contentDescription = "Excluir",
-                                            tint = colors.expense
-                                        )
-                                    }
-                                }
+                }
+            }
+
+            if (fixedInstallmentItems.isNotEmpty()) {
+                item(key = "tx_fixed_installment_section_header") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 2.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.champagne.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, colors.champagne.copy(alpha = 0.28f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Fixas e Parceladas",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.champagne
+                            )
+                            Text(
+                                text = "${fixedInstallmentItems.size} lançamento(s)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                fixedInstallmentGroupedByDay.forEach { (epochDay, dayTxs) ->
+                    val dayNet = dayTxs.sumOf {
+                        when (it.transaction.type) {
+                            TransactionType.INCOME -> it.transaction.amountCents
+                            TransactionType.EXPENSE -> -it.transaction.amountCents
+                            TransactionType.TRANSFER -> 0L
+                        }
+                    }
+                    item(key = "rec_day_header_$epochDay") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = BrazilianFormatters.formatRelativeDayHeaderBr(epochDay, todayEpochDay),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (dayNet != 0L) {
+                                BrlAmountText(
+                                    cents = dayNet,
+                                    showPlusSign = true,
+                                    color = if (dayNet > 0L) colors.income else colors.expense,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
-                    ) {
-                        TransactionRowItem(
+                    }
+
+                    items(dayTxs, key = { "rec_tx_${it.transaction.id}" }) { txDisplay ->
+                        val tx = txDisplay.transaction
+                        val isSeriesTx = (tx.launchNature == LaunchNature.FIXED && tx.recurrenceId != null) ||
+                            (tx.launchNature == LaunchNature.INSTALLMENT && (tx.installmentTotal ?: 1) > 1)
+                        SwipeableTransactionRow(
                             item = txDisplay,
                             onClick = { onEditTransaction(txDisplay) },
-                            onToggleSettled = { onToggleSettled(txDisplay.transaction) }
+                            onToggleSettled = { onToggleSettled(tx) },
+                            onSwipeDelete = {
+                                if (isSeriesTx) {
+                                    pendingSeriesDeleteTx = tx
+                                    false
+                                } else {
+                                    onSwipeDeleteTransaction(tx, SeriesEditScope.ONLY_THIS)
+                                    true
+                                }
+                            }
                         )
                     }
                 }

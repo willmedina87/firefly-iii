@@ -87,6 +87,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.data.local.AppSettingsState
+import com.example.data.local.ReportCardId
 import com.example.data.local.ThemeMode
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
@@ -106,10 +107,14 @@ import com.example.data.model.UnifiedFilterCriteria
 import com.example.notifications.BillReminderWorker
 import com.example.ui.components.AccountEditorDialog
 import com.example.ui.components.CreditCardInvoiceSheet
+import com.example.ui.components.DuplicateCleanupDialog
 import com.example.ui.components.JuliusSettingsDrawerSheet
 import com.example.ui.components.MonthlyFlowBreakdownSheet
 import com.example.ui.components.PayBillDialog
 import com.example.ui.components.PdfExportDialog
+import com.example.ui.components.StatementAnalyzingDialog
+import com.example.ui.components.StatementImportPreviewDialog
+import com.example.ui.components.StatementImportProgressDialog
 import com.example.ui.components.TransactionEditorSheet
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.MoreScreen
@@ -168,10 +173,16 @@ fun FireflyApp(
     onToggleHideAmounts: (Boolean) -> Unit = {},
     onToggleBiometricLock: (Boolean) -> Unit = {},
     onToggleBillReminders: (Boolean) -> Unit = {},
+    onSaveReportCardsOrder: (List<ReportCardId>) -> Unit = {},
+    onResetReportCardsOrder: () -> Unit = {},
     onConnectGoogleAccount: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isAnalyzingStatement by viewModel.isAnalyzingStatement.collectAsStateWithLifecycle()
+    val statementImportPreview by viewModel.statementImportPreview.collectAsStateWithLifecycle()
+    val statementImportProgress by viewModel.statementImportProgress.collectAsStateWithLifecycle()
+    val duplicateGroups by viewModel.duplicateGroups.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -413,6 +424,10 @@ fun FireflyApp(
                 onOpenImportStatement = {
                     coroutineScope.launch { drawerState.close() }
                     openMoreTab(5)
+                },
+                onScanDuplicates = {
+                    coroutineScope.launch { drawerState.close() }
+                    viewModel.scanDuplicateTransactions()
                 },
                 onOpenAccounts = {
                     coroutineScope.launch { drawerState.close() }
@@ -683,6 +698,9 @@ fun FireflyApp(
                         composable<ReportsRoute> {
                             ReportsScreen(
                                 uiState = uiState,
+                                cardOrder = appSettings.reportCardsOrder,
+                                onSaveCardOrder = onSaveReportCardsOrder,
+                                onResetCardOrder = onResetReportCardsOrder,
                                 onPreviousMonth = viewModel::previousMonth,
                                 onNextMonth = viewModel::nextMonth,
                                 onGoToCurrentMonth = viewModel::goToCurrentMonth,
@@ -786,6 +804,7 @@ fun FireflyApp(
                                     pendingImportAccountId = accId
                                     openStatementImportLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
                                 },
+                                onScanDuplicates = viewModel::scanDuplicateTransactions,
                                 onConnectGoogleAccount = onConnectGoogleAccount,
                                 onShowMessage = viewModel::showMessage,
                                 onSignOut = onSignOut
@@ -1030,6 +1049,32 @@ fun FireflyApp(
             },
             onDismiss = { quickPayingBill = null }
         )
+    }
+
+    if (isAnalyzingStatement) {
+        StatementAnalyzingDialog()
+    }
+
+    statementImportPreview?.let { preview ->
+        StatementImportPreviewDialog(
+            preview = preview,
+            onDismiss = viewModel::dismissStatementImportPreview,
+            onConfirm = viewModel::confirmStatementImport
+        )
+    }
+
+    statementImportProgress?.let { progress ->
+        StatementImportProgressDialog(progress = progress)
+    }
+
+    duplicateGroups?.let { groups ->
+        if (groups.isNotEmpty()) {
+            DuplicateCleanupDialog(
+                groups = groups,
+                onDismiss = viewModel::dismissDuplicateCleanup,
+                onConfirmDelete = viewModel::confirmRemoveDuplicates
+            )
+        }
     }
 }
 

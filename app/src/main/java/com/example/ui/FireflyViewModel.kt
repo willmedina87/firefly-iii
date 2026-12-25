@@ -37,14 +37,18 @@ import com.example.data.model.TransactionDisplay
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.data.model.UnifiedFilterCriteria
+import com.example.data.repository.DuplicateTransactionGroup
 import com.example.data.repository.FireflyRepository
 import com.example.util.BrazilianFormatters
 import com.example.util.FireflyPdfExporter
 import com.example.util.SeriesProjectionEngine
+import com.example.util.StatementImportPreview
+import com.example.util.StatementImportProgress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -165,6 +169,18 @@ class FireflyViewModel(
     private val filterState = MutableStateFlow(TransactionFilterState())
     private val snackbarMessage = MutableStateFlow<String?>(null)
     private val isReady = MutableStateFlow(false)
+
+    private val _isAnalyzingStatement = MutableStateFlow(false)
+    val isAnalyzingStatement: StateFlow<Boolean> = _isAnalyzingStatement.asStateFlow()
+
+    private val _statementImportPreview = MutableStateFlow<StatementImportPreview?>(null)
+    val statementImportPreview: StateFlow<StatementImportPreview?> = _statementImportPreview.asStateFlow()
+
+    private val _statementImportProgress = MutableStateFlow<StatementImportProgress?>(null)
+    val statementImportProgress: StateFlow<StatementImportProgress?> = _statementImportProgress.asStateFlow()
+
+    private val _duplicateGroups = MutableStateFlow<List<DuplicateTransactionGroup>?>(null)
+    val duplicateGroups: StateFlow<List<DuplicateTransactionGroup>?> = _duplicateGroups.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -349,10 +365,12 @@ class FireflyViewModel(
             )
         }
 
-        val monthTxDisplays = allTxDisplays.filter {
-            val d = if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay
-            d in monthStart..monthEnd
-        }
+        val monthTxDisplays = sortNewestFirst(
+            allTxDisplays.filter {
+                val d = if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay
+                d in monthStart..monthEnd
+            }
+        )
         val budgetMonthTxDisplays = monthTxDisplays.filter { !it.isExcludedFromBudget }
         val monthIncome = budgetMonthTxDisplays
             .filter { it.transaction.type == TransactionType.INCOME }
@@ -393,7 +411,7 @@ class FireflyViewModel(
             type = filter.type,
             launchNature = filter.launchNature
         )
-        val filteredTx = applyUnifiedFilter(allTxDisplays, ledgerCriteria)
+        val filteredTx = sortNewestFirst(applyUnifiedFilter(allTxDisplays, ledgerCriteria))
 
         val upcomingDueExpenses = allTxDisplays
             .filter { item ->
@@ -1035,21 +1053,132 @@ class FireflyViewModel(
         }
     }
 
-    fun importStatementFile(content: String, targetAccountId: Long) {
-        viewModelScope.launch {
-            val result = repository.importStatementFile(content, targetAccountId)
-            snackbarMessage.value = result.fold(
-                onSuccess = { count ->
-                    if (count > 0) "$count lançamento(s) importados sem duplicatas!"
-                    else "Todos os lançamentos do arquivo já existiam no extrato."
-                },
-                onFailure = { err -> "Erro na importação: ${err.localizedMessage ?: "arquivo inválido"}" }
+    fun previewStatementImport(content: String, targetAccountId: Long) {
+        if (_isAnalyzingStatement.value || _statementImportProgress.value != null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _isAnalyzingStatement.value = true
+            try {
+                val result = repository.prepareStatementImportPreview(content, targetAccountId)
+                result.fold(
+                    onSuccess = { preview ->
+                        _statementImportPreview.value = preview
+                    },
+                    onFailure = { err ->
+                        snackbarMessage.value = "Erro ao ler arquivo: ${err.localizedMessage ?: "formato inválido"}"
+                    }
+                )
+            } finally {
+                _isAnalyzingStatement.value = false
+            }
+        }
+    }
+
+    fun dismissStatementImportPreview() {
+        _statementImportPreview.value = null
+    }
+
+    fun confirmStatementImport(selectedIndices: Set<Int>) {
+        val preview = _statementImportPreview.value ?: return
+        if (_statementImportProgress.value != null) return
+        val selectedRows = preview.items
+            .filter { !it.isDuplicate && it.index in selectedIndices }
+            .map { it.row }
+        _statementImportPreview.value = null
+        if (selectedRows.isEmpty()) {
+            snackbarMessage.value = "Nenhum lançamento novo selecionado para importação."
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _statementImportProgress.value = StatementImportProgress(
+                processed = 0,
+                total = selectedRows.size,
+                currentDescription = selectedRows.first().description
             )
+            try {
+                val result = repository.executeStatementImport(
+                    targetAccountId = preview.targetAccountId,
+                    selectedRows = selectedRows,
+                    onProgress = { processed, total, desc ->
+                        _statementImportProgress.value = StatementImportProgress(
+                            processed = processed,
+                            total = total,
+                            currentDescription = desc
+                        )
+                    }
+                )
+                snackbarMessage.value = result.fold(
+                    onSuccess = { count ->
+                        val skipped = preview.duplicateCount + (selectedRows.size - count)
+                        if (count > 0 && skipped > 0) {
+                            "$count lançamento(s) importado(s) • $skipped duplicado(s) ignorado(s)."
+                        } else if (count > 0) {
+                            "$count lançamento(s) importado(s) com sucesso!"
+                        } else {
+                            "Todos os lançamentos do arquivo já existiam no extrato."
+                        }
+                    },
+                    onFailure = { err -> "Erro na importação: ${err.localizedMessage ?: "arquivo inválido"}" }
+                )
+            } finally {
+                _statementImportProgress.value = null
+            }
+        }
+    }
+
+    fun importStatementFile(content: String, targetAccountId: Long) {
+        previewStatementImport(content, targetAccountId)
+    }
+
+    fun scanDuplicateTransactions() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val groups = repository.findDuplicateTransactions()
+            if (groups.isEmpty()) {
+                snackbarMessage.value = "Nenhum lançamento duplicado encontrado!"
+            } else {
+                _duplicateGroups.value = groups
+            }
+        }
+    }
+
+    fun dismissDuplicateCleanup() {
+        _duplicateGroups.value = null
+    }
+
+    fun confirmRemoveDuplicates(idsToDelete: List<Long>) {
+        _duplicateGroups.value = null
+        if (idsToDelete.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val deleted = repository.removeDuplicateTransactions(idsToDelete)
+            snackbarMessage.value = if (deleted > 0) {
+                "$deleted lançamento(s) duplicado(s) removido(s) com sucesso!"
+            } else {
+                "Nenhum lançamento duplicado removido."
+            }
         }
     }
 
     companion object {
         const val OFFLINE_USER_ID = "offline_local"
+
+        fun sortNewestFirst(items: List<TransactionDisplay>): List<TransactionDisplay> {
+            return items.sortedWith(
+                compareByDescending<TransactionDisplay> {
+                    if (it.isCreditCard) it.transaction.dueEpochDay else it.transaction.epochDay
+                }
+                    .thenByDescending { it.transaction.epochDay }
+                    .thenByDescending { it.transaction.createdAtMillis }
+                    .thenByDescending { it.transaction.id }
+            )
+        }
+
+        fun partitionVariableAndRecurring(
+            items: List<TransactionDisplay>
+        ): Pair<List<TransactionDisplay>, List<TransactionDisplay>> {
+            val sorted = sortNewestFirst(items)
+            val variable = sorted.filter { it.transaction.launchNature == LaunchNature.VARIABLE }
+            val fixedAndInstallment = sorted.filter { it.transaction.launchNature != LaunchNature.VARIABLE }
+            return variable to fixedAndInstallment
+        }
 
         fun computeAccountsWithBalance(
             accounts: List<AccountEntity>,

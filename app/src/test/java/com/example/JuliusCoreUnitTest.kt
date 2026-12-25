@@ -5,12 +5,14 @@ import com.example.data.model.AccountType
 import com.example.data.model.BudgetEntity
 import com.example.data.model.CardBrand
 import com.example.data.model.CategoryEntity
+import com.example.data.model.LaunchNature
 import com.example.data.model.MerchantRuleEntity
 import com.example.data.model.TransactionDisplay
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.notifications.BrazilianNotificationParser
 import com.example.notifications.NotificationSourceRegistry
+import com.example.ui.FireflyViewModel
 import com.example.util.BrazilianFormatters
 import com.example.util.DataPortabilityManager
 import org.junit.Assert.assertEquals
@@ -624,6 +626,137 @@ class JuliusCoreUnitTest {
             2L
         )
         assertEquals(LocalDate.of(2027, 5, 10), step2Bimonthly)
+    }
+
+    @Test
+    fun ofxParser_extractsFitIdAndBuildsDeterministicFingerprint() {
+        val sampleOfx = """
+            OFXHEADER:100
+            <OFX>
+            <STMTTRN>
+            <TRNTYPE>DEBIT
+            <DTPOSTED>20261220120000[-3:BRT]
+            <TRNAMT>-89.90
+            <FITID>TXN-ABC-001
+            <MEMO>  Supermercado   Central  
+            </STMTTRN>
+            </OFX>
+        """.trimIndent()
+
+        val rows = com.example.util.DataPortabilityManager.parseStatementFile(sampleOfx)
+        assertEquals(1, rows.size)
+        val row = rows.first()
+        assertEquals("TXN-ABC-001", row.fitId)
+        assertEquals(8_990L, row.amountCents)
+        assertEquals(TransactionType.EXPENSE, row.type)
+        assertEquals("TXN-ABC-001", com.example.util.DataPortabilityManager.extractFitIdFromNotes(row.notes))
+
+        val fp1 = com.example.util.DataPortabilityManager.buildStatementFingerprint(
+            accountId = 1L,
+            epochDay = row.epochDay,
+            amountCents = row.amountCents,
+            type = row.type,
+            description = row.description
+        )
+        val fp2 = com.example.util.DataPortabilityManager.buildStatementFingerprint(
+            accountId = 1L,
+            epochDay = row.epochDay,
+            amountCents = row.amountCents,
+            type = row.type,
+            description = "supermercado central"
+        )
+        assertEquals(fp1, fp2)
+    }
+
+    @Test
+    fun duplicateDetection_groupsTripleImportedTransactionsAndKeepsBestCopy() {
+        val acc = AccountEntity(id = 1L, name = "Nubank", type = AccountType.CHECKING_PIX)
+        val day = LocalDate.of(2026, 12, 18).toEpochDay()
+        val txs = listOf(
+            TransactionEntity(
+                id = 10L, description = "Padaria Pão Quente", amountCents = 2_500L,
+                type = TransactionType.EXPENSE, epochDay = day, dueEpochDay = day,
+                isSettled = true, sourceAccountId = 1L, categoryId = null
+            ),
+            TransactionEntity(
+                id = 11L, description = "padaria pão quente", amountCents = 2_500L,
+                type = TransactionType.EXPENSE, epochDay = day, dueEpochDay = day,
+                isSettled = true, sourceAccountId = 1L, categoryId = 5L
+            ),
+            TransactionEntity(
+                id = 12L, description = "Padaria Pão Quente", amountCents = 2_500L,
+                type = TransactionType.EXPENSE, epochDay = day, dueEpochDay = day,
+                isSettled = true, sourceAccountId = 1L, categoryId = null
+            ),
+            // Parcelas distintas no mesmo dia não devem ser agrupadas como duplicadas
+            TransactionEntity(
+                id = 20L, description = "Loja X", amountCents = 5_000L,
+                type = TransactionType.EXPENSE, epochDay = day, dueEpochDay = day,
+                isSettled = false, launchNature = LaunchNature.INSTALLMENT,
+                installmentIndex = 1, installmentTotal = 2, sourceAccountId = 1L
+            ),
+            TransactionEntity(
+                id = 21L, description = "Loja X", amountCents = 5_000L,
+                type = TransactionType.EXPENSE, epochDay = day, dueEpochDay = day,
+                isSettled = false, launchNature = LaunchNature.INSTALLMENT,
+                installmentIndex = 2, installmentTotal = 2, sourceAccountId = 1L
+            )
+        )
+
+        val groups = com.example.data.repository.FireflyRepository.detectDuplicateTransactionGroups(
+            transactions = txs,
+            accountsById = mapOf(1L to acc)
+        )
+        assertEquals(1, groups.size)
+        val group = groups.first()
+        // Mantém o registro categorizado (id 11) e marca 10 e 12 como duplicados
+        assertEquals(11L, group.keep.id)
+        assertEquals(listOf(10L, 12L), group.duplicates.map { it.id })
+    }
+
+    @Test
+    fun reportCardsOrderCsv_persistsCustomOrderAndAppendsMissingCards() {
+        val customCsv = "CATEGORY_DONUT,CASH_FLOW_CHART,UNKNOWN_CARD,CATEGORY_DONUT"
+        val parsed = com.example.data.local.AppPreferences.parseReportCardsOrderCsv(customCsv)
+        assertEquals(com.example.data.local.ReportCardId.entries.size, parsed.size)
+        assertEquals(com.example.data.local.ReportCardId.CATEGORY_DONUT, parsed[0])
+        assertEquals(com.example.data.local.ReportCardId.CASH_FLOW_CHART, parsed[1])
+        assertEquals(com.example.data.local.ReportCardId.entries.toSet(), parsed.toSet())
+    }
+
+    @Test
+    fun partitionVariableAndRecurring_ordersNewestFirstWithRecurringBlockAfter() {
+        val d10 = LocalDate.of(2026, 12, 10).toEpochDay()
+        val d20 = LocalDate.of(2026, 12, 20).toEpochDay()
+        val d25 = LocalDate.of(2026, 12, 25).toEpochDay()
+
+        fun makeDisplay(id: Long, day: Long, nature: LaunchNature) = com.example.data.model.TransactionDisplay(
+            transaction = TransactionEntity(
+                id = id, description = "Tx $id", amountCents = 1_000L,
+                type = TransactionType.EXPENSE, epochDay = day, dueEpochDay = day,
+                isSettled = false, launchNature = nature, sourceAccountId = 1L
+            ),
+            sourceAccountName = "Conta",
+            destinationAccountName = null,
+            categoryName = null,
+            subcategoryName = null,
+            categoryColorHex = null,
+            categoryIconKey = null,
+            budgetName = null,
+            tags = emptyList(),
+            isCreditCard = false
+        )
+
+        val input = listOf(
+            makeDisplay(1L, d10, LaunchNature.VARIABLE),
+            makeDisplay(2L, d25, LaunchNature.FIXED),
+            makeDisplay(3L, d20, LaunchNature.VARIABLE),
+            makeDisplay(4L, d10, LaunchNature.INSTALLMENT)
+        )
+
+        val (variable, recurring) = FireflyViewModel.partitionVariableAndRecurring(input)
+        assertEquals(listOf(3L, 1L), variable.map { it.transaction.id })
+        assertEquals(listOf(2L, 4L), recurring.map { it.transaction.id })
     }
 }
 

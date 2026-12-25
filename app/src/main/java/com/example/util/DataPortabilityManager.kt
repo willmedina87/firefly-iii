@@ -182,7 +182,31 @@ data class ImportedStatementRow(
     val amountCents: Long,
     val type: TransactionType,
     val epochDay: Long,
-    val notes: String = ""
+    val notes: String = "",
+    val fitId: String? = null
+)
+
+data class StatementImportPreviewItem(
+    val index: Int,
+    val row: ImportedStatementRow,
+    val isDuplicate: Boolean,
+    val duplicateReason: String? = null,
+    val suggestedCategoryName: String? = null
+)
+
+data class StatementImportPreview(
+    val targetAccountId: Long,
+    val targetAccountName: String,
+    val isCreditCard: Boolean,
+    val items: List<StatementImportPreviewItem>,
+    val newCount: Int,
+    val duplicateCount: Int
+)
+
+data class StatementImportProgress(
+    val processed: Int,
+    val total: Int,
+    val currentDescription: String = ""
 )
 
 /**
@@ -476,10 +500,16 @@ object DataPortabilityManager {
                 ?: extractOfxTag(block, "NAME")
                 ?: "Lançamento OFX"
             val trnType = extractOfxTag(block, "TRNTYPE").orEmpty().uppercase()
+            val fitId = extractOfxTag(block, "FITID")?.trim()?.takeIf { it.isNotBlank() }
             val txType = when {
                 isCreditCardTarget && signedCents > 0L && trnType != "CREDIT" -> TransactionType.EXPENSE
                 signedCents > 0L -> TransactionType.INCOME
                 else -> TransactionType.EXPENSE
+            }
+            val notes = if (fitId != null) {
+                "Importado via OFX ${fitIdTag(fitId)}"
+            } else {
+                "Importado via OFX"
             }
             rows.add(
                 ImportedStatementRow(
@@ -487,11 +517,33 @@ object DataPortabilityManager {
                     amountCents = abs(signedCents),
                     type = txType,
                     epochDay = epochDay,
-                    notes = "Importado via OFX"
+                    notes = notes,
+                    fitId = fitId
                 )
             )
         }
         return rows
+    }
+
+    fun fitIdTag(fitId: String): String = "[FITID:${fitId.trim()}]"
+
+    fun extractFitIdFromNotes(notes: String): String? {
+        val match = Regex("""\[FITID:([^\]]+)]""").find(notes)
+        return match?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    fun buildStatementFingerprint(
+        accountId: Long,
+        epochDay: Long,
+        amountCents: Long,
+        type: TransactionType,
+        description: String
+    ): String {
+        val normalizedDesc = description
+            .lowercase()
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        return "$accountId|$epochDay|$amountCents|${type.name}|$normalizedDesc"
     }
 
     private fun extractOfxTag(block: String, tag: String): String? {

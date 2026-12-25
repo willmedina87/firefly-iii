@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -28,7 +29,9 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LocalHospital
@@ -36,6 +39,7 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Pix
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.ShoppingCart
@@ -44,14 +48,20 @@ import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -775,4 +785,112 @@ fun SeriesScopeSelectionDialog(
             }
         }
     )
+}
+
+/**
+ * Linha de transação com deslize bidirecional:
+ * - Deslizar para a direita (StartToEnd): alterna instantaneamente entre Pendente e Efetivada
+ *   com cor/ícone indicando a ação atual ("Efetivar" em verde ou "Tornar pendente" em âmbar).
+ * - Deslizar para a esquerda (EndToStart, opcional): aciona exclusão quando `onSwipeDelete` é informado.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeableTransactionRow(
+    item: TransactionDisplay,
+    onClick: () -> Unit,
+    onToggleSettled: () -> Unit,
+    onSwipeDelete: (() -> Boolean)? = null,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalJuliusColors.current
+    val currentOnToggleSettled by rememberUpdatedState(onToggleSettled)
+    val currentOnSwipeDelete by rememberUpdatedState(onSwipeDelete)
+    val isSettled = item.transaction.isSettled
+
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    currentOnToggleSettled()
+                    false
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    currentOnSwipeDelete?.invoke() ?: false
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        }
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        modifier = modifier,
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = onSwipeDelete != null,
+        backgroundContent = {
+            val direction = dismissState.dismissDirection
+            val startActionColor = if (isSettled) colors.warning else colors.income
+            val bgColor = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> startActionColor.copy(alpha = 0.22f)
+                SwipeToDismissBoxValue.EndToStart -> colors.expense.copy(alpha = 0.22f)
+                SwipeToDismissBoxValue.Settled -> Color.Transparent
+            }
+            val alignment = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                else -> Alignment.CenterEnd
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(bgColor)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = alignment
+            ) {
+                if (direction == SwipeToDismissBoxValue.StartToEnd) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isSettled) Icons.Outlined.Schedule else Icons.Outlined.CheckCircle,
+                            contentDescription = if (isSettled) "Tornar pendente" else "Efetivar",
+                            tint = startActionColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (isSettled) "Tornar pendente" else "Efetivar",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = startActionColor
+                        )
+                    }
+                } else if (direction == SwipeToDismissBoxValue.EndToStart && onSwipeDelete != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Excluir",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.expense
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = "Excluir",
+                            tint = colors.expense,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    ) {
+        TransactionRowItem(
+            item = item,
+            onClick = onClick,
+            onToggleSettled = onToggleSettled
+        )
+    }
 }

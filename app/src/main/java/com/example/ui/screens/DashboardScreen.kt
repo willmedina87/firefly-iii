@@ -72,14 +72,16 @@ import com.example.data.model.TransactionDisplay
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.ui.FireflyUiState
+import com.example.ui.FireflyViewModel
 import com.example.ui.components.AccountBrandBadge
 import com.example.ui.components.BrlAmountText
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MonthSelectorBar
 import com.example.ui.components.PendingNotificationsBanner
 import com.example.ui.components.SectionHeader
-import com.example.ui.components.TransactionRowItem
+import com.example.ui.components.SwipeableTransactionRow
 import com.example.ui.components.formatBrlRespectingPrivacy
+import androidx.compose.runtime.remember
 import com.example.ui.theme.ChampagneDeep
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ChampagneLight
@@ -503,12 +505,43 @@ fun DashboardScreen(
                 )
             }
         } else {
-            items(uiState.monthTransactions.take(6), key = { it.transaction.id }) { item ->
-                TransactionRowItem(
+            val (variableMonthTxs, fixedInstallmentMonthTxs) = FireflyViewModel.partitionVariableAndRecurring(uiState.monthTransactions)
+            items(variableMonthTxs.take(6), key = { "dash_var_${it.transaction.id}" }) { item ->
+                SwipeableTransactionRow(
                     item = item,
                     onClick = { onEditTransaction(item) },
                     onToggleSettled = { onToggleSettled(item.transaction) }
                 )
+            }
+            if (fixedInstallmentMonthTxs.isNotEmpty()) {
+                item(key = "dash_fixed_installment_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Fixas e Parceladas",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.champagne
+                        )
+                        Text(
+                            text = "${fixedInstallmentMonthTxs.size} lançamento(s)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                items(fixedInstallmentMonthTxs.take(6), key = { "dash_rec_${it.transaction.id}" }) { item ->
+                    SwipeableTransactionRow(
+                        item = item,
+                        onClick = { onEditTransaction(item) },
+                        onToggleSettled = { onToggleSettled(item.transaction) }
+                    )
+                }
             }
         }
     }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +35,8 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.outlined.DragHandle
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -48,7 +53,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,11 +69,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.example.data.local.ReportCardId
 import com.example.data.model.CategorySpend
 import com.example.data.model.MonthlyCashFlow
 import com.example.data.model.PdfReportTemplate
@@ -90,6 +101,9 @@ import kotlin.math.roundToInt
 @Composable
 fun ReportsScreen(
     uiState: FireflyUiState,
+    cardOrder: List<ReportCardId> = ReportCardId.entries,
+    onSaveCardOrder: (List<ReportCardId>) -> Unit = {},
+    onResetCardOrder: () -> Unit = {},
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onGoToCurrentMonth: () -> Unit,
@@ -110,6 +124,20 @@ fun ReportsScreen(
     var showFilterSheet by remember { mutableStateOf(false) }
     var selectedBarIndex by remember(uiState.monthlyCashFlow) { mutableStateOf<Int?>(null) }
     var selectedCategoryId by remember(uiState.categorySpends) { mutableStateOf<Long?>(null) }
+
+    val lazyListState = rememberLazyListState()
+    val orderedCards = remember { mutableStateListOf<ReportCardId>().apply { addAll(cardOrder) } }
+    var draggedCardId by remember { mutableStateOf<ReportCardId?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(cardOrder) {
+        if (draggedCardId == null && orderedCards.toList() != cardOrder) {
+            orderedCards.clear()
+            orderedCards.addAll(cardOrder)
+        }
+    }
+
+    val isCustomCardOrder = orderedCards.toList() != ReportCardId.entries
 
     val extraFilterCount = remember(rf) {
         listOfNotNull(
@@ -133,6 +161,7 @@ fun ReportsScreen(
     }
 
     LazyColumn(
+        state = lazyListState,
         modifier = modifier
             .fillMaxSize()
             .testTag("reports_screen"),
@@ -243,7 +272,7 @@ fun ReportsScreen(
             }
         }
 
-        // Quick PDF template shortcuts & Clear Filters
+        // Quick PDF template shortcuts, Reset Card Order & Clear Filters
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -262,300 +291,370 @@ fun ReportsScreen(
                         label = { Text("PDF Receitas") }
                     )
                 }
-                if (extraFilterCount > 0 || rf.range == ReportRange.CUSTOM) {
-                    TextButton(
-                        onClick = onClearReportFilters,
-                        modifier = Modifier.testTag("report_clear_filters_button")
-                    ) {
-                        Text("Limpar")
-                    }
-                }
-            }
-        }
-
-        // Summary KPI row with month-over-month delta badge
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ReportKpiCard(
-                    label = "Receitas",
-                    cents = totalIncome,
-                    color = colors.income,
-                    deltaPct = incomeDeltaPct,
-                    positiveIsGood = true,
-                    modifier = Modifier.weight(1f)
-                )
-                ReportKpiCard(
-                    label = "Despesas",
-                    cents = totalExpense,
-                    color = colors.expense,
-                    deltaPct = expenseDeltaPct,
-                    positiveIsGood = false,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Detailed Breakdown
-        item {
-            PdfMetricsBreakdownCard(
-                title = "Resumo de Despesas",
-                metrics = uiState.reportExpenseMetrics,
-                accentColor = colors.expense
-            )
-        }
-
-        item {
-            PdfMetricsBreakdownCard(
-                title = "Resumo de Receitas",
-                metrics = uiState.reportIncomeMetrics,
-                accentColor = colors.income
-            )
-        }
-
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "Fluxo de Caixa Líquido (${rf.range.labelPt})",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        BrlAmountText(
-                            cents = netTotal,
-                            showPlusSign = true,
-                            color = if (netTotal >= 0) colors.income else colors.expense,
-                            style = MaterialTheme.typography.titleLarge
-                        )
+                    if (isCustomCardOrder) {
+                        TextButton(
+                            onClick = {
+                                orderedCards.clear()
+                                orderedCards.addAll(ReportCardId.entries)
+                                onResetCardOrder()
+                            },
+                            modifier = Modifier.testTag("report_reset_order_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.RestartAlt,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Ordem")
+                        }
                     }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (savingsRate >= 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer
-                    ) {
-                        Text(
-                            text = "Poupança: $savingsRate%",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (savingsRate >= 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                    if (extraFilterCount > 0 || rf.range == ReportRange.CUSTOM) {
+                        TextButton(
+                            onClick = onClearReportFilters,
+                            modifier = Modifier.testTag("report_clear_filters_button")
+                        ) {
+                            Text("Limpar")
+                        }
                     }
                 }
             }
         }
 
-        // Interactive Cash Flow Bar Chart Card
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Receitas x Despesas", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = "Toque em um mês para ver detalhes",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+        // Cards reordenáveis via arrastar e soltar pela alça (≡)
+        itemsIndexed(orderedCards, key = { _, cardId -> cardId.name }) { _, cardId ->
+            val isDragging = draggedCardId == cardId
+            DraggableReportCardContainer(
+                cardId = cardId,
+                isDragging = isDragging,
+                dragOffsetY = if (isDragging) dragOffsetY else 0f,
+                accentBorderColor = colors.champagne,
+                onDragStart = {
+                    draggedCardId = cardId
+                    dragOffsetY = 0f
+                },
+                onDragDelta = { deltaY ->
+                    dragOffsetY += deltaY
+                    val currentIdx = orderedCards.indexOf(cardId)
+                    if (currentIdx >= 0) {
+                        val visibleItems = lazyListState.layoutInfo.visibleItemsInfo
+                        val currentInfo = visibleItems.firstOrNull { it.key == cardId.name }
+                        if (currentInfo != null) {
+                            val draggedCenterY = currentInfo.offset + dragOffsetY + (currentInfo.size / 2f)
+                            if (dragOffsetY > 0f && currentIdx < orderedCards.lastIndex) {
+                                val nextKey = orderedCards[currentIdx + 1].name
+                                val nextInfo = visibleItems.firstOrNull { it.key == nextKey }
+                                if (nextInfo != null && draggedCenterY > nextInfo.offset + (nextInfo.size / 2f)) {
+                                    val moved = orderedCards.removeAt(currentIdx)
+                                    orderedCards.add(currentIdx + 1, moved)
+                                    dragOffsetY -= (nextInfo.offset - currentInfo.offset).toFloat()
+                                }
+                            } else if (dragOffsetY < 0f && currentIdx > 0) {
+                                val prevKey = orderedCards[currentIdx - 1].name
+                                val prevInfo = visibleItems.firstOrNull { it.key == prevKey }
+                                if (prevInfo != null && draggedCenterY < prevInfo.offset + (prevInfo.size / 2f)) {
+                                    val moved = orderedCards.removeAt(currentIdx)
+                                    orderedCards.add(currentIdx - 1, moved)
+                                    dragOffsetY += (currentInfo.offset - prevInfo.offset).toFloat()
+                                }
+                            }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ChartLegendDot(label = "Receitas", color = colors.income)
-                            ChartLegendDot(label = "Despesas", color = colors.expense)
+                    }
+                },
+                onDragEnd = {
+                    if (draggedCardId == cardId) {
+                        draggedCardId = null
+                        dragOffsetY = 0f
+                        onSaveCardOrder(orderedCards.toList())
+                    }
+                }
+            ) {
+                when (cardId) {
+                    ReportCardId.SUMMARY_KPIS -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ReportKpiCard(
+                                label = "Receitas",
+                                cents = totalIncome,
+                                color = colors.income,
+                                deltaPct = incomeDeltaPct,
+                                positiveIsGood = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            ReportKpiCard(
+                                label = "Despesas",
+                                cents = totalExpense,
+                                color = colors.expense,
+                                deltaPct = expenseDeltaPct,
+                                positiveIsGood = false,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
 
-                    if (totalIncome == 0L && totalExpense == 0L) {
-                        Text(
-                            text = "Nenhum dado encontrado para os filtros aplicados.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 16.dp)
+                    ReportCardId.EXPENSE_METRICS -> {
+                        PdfMetricsBreakdownCard(
+                            title = "Resumo de Despesas",
+                            metrics = uiState.reportExpenseMetrics,
+                            accentColor = colors.expense
                         )
-                    } else {
-                        CashFlowBarChart(
-                            series = uiState.monthlyCashFlow,
-                            selectedIndex = selectedBarIndex,
-                            onSelectIndex = { idx ->
-                                selectedBarIndex = if (selectedBarIndex == idx) null else idx
-                            }
+                    }
+
+                    ReportCardId.INCOME_METRICS -> {
+                        PdfMetricsBreakdownCard(
+                            title = "Resumo de Receitas",
+                            metrics = uiState.reportIncomeMetrics,
+                            accentColor = colors.income
                         )
-                        selectedBarIndex?.let { idx ->
-                            uiState.monthlyCashFlow.getOrNull(idx)?.let { bar ->
+                    }
+
+                    ReportCardId.NET_CASH_FLOW -> {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Fluxo de Caixa Líquido (${rf.range.labelPt})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    BrlAmountText(
+                                        cents = netTotal,
+                                        showPlusSign = true,
+                                        color = if (netTotal >= 0) colors.income else colors.expense,
+                                        style = MaterialTheme.typography.titleLarge
+                                    )
+                                }
                                 Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (savingsRate >= 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                                    Text(
+                                        text = "Poupança: $savingsRate%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (savingsRate >= 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    ReportCardId.CASH_FLOW_CHART -> {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text("Receitas x Despesas", style = MaterialTheme.typography.titleMedium)
                                         Text(
-                                            text = BrazilianFormatters.formatMonthYearBr(bar.yearMonth),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold
+                                            text = "Toque em um mês para ver detalhes",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            BrlAmountText(cents = bar.incomeCents, color = colors.income, style = MaterialTheme.typography.labelMedium)
-                                            BrlAmountText(cents = -bar.expenseCents, color = colors.expense, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        ChartLegendDot(label = "Receitas", color = colors.income)
+                                        ChartLegendDot(label = "Despesas", color = colors.expense)
+                                    }
+                                }
+
+                                if (totalIncome == 0L && totalExpense == 0L) {
+                                    Text(
+                                        text = "Nenhum dado encontrado para os filtros aplicados.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 16.dp)
+                                    )
+                                } else {
+                                    CashFlowBarChart(
+                                        series = uiState.monthlyCashFlow,
+                                        selectedIndex = selectedBarIndex,
+                                        onSelectIndex = { idx ->
+                                            selectedBarIndex = if (selectedBarIndex == idx) null else idx
+                                        }
+                                    )
+                                    selectedBarIndex?.let { idx ->
+                                        uiState.monthlyCashFlow.getOrNull(idx)?.let { bar ->
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = BrazilianFormatters.formatMonthYearBr(bar.yearMonth),
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                        BrlAmountText(cents = bar.incomeCents, color = colors.income, style = MaterialTheme.typography.labelMedium)
+                                                        BrlAmountText(cents = -bar.expenseCents, color = colors.expense, style = MaterialTheme.typography.labelMedium)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                }
-            }
-        }
 
-        // Interactive Category Breakdown Donut & List
-        item {
-            val selectedSpend = uiState.categorySpends.firstOrNull { it.categoryId == selectedCategoryId && selectedCategoryId != null }
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Despesas por Categoria", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = "Toque numa categoria para destacar ou abrir o extrato",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (selectedSpend != null) {
-                            TextButton(onClick = { onOpenCategoryTransactions(selectedSpend.categoryId) }) {
-                                Text("Ver extrato")
-                            }
-                        }
-                    }
-
-                    if (uiState.categorySpends.isEmpty()) {
-                        EmptyStateCard(
-                            title = "Sem despesas neste filtro",
-                            description = "Ajuste os filtros ou registre novas despesas para visualizar o gráfico por categoria.",
-                            showIllustration = false
-                        )
-                    } else {
-                        CategoryDonutChart(
-                            spends = uiState.categorySpends,
-                            totalExpenseCents = totalExpense,
-                            selectedSpend = selectedSpend
-                        )
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            uiState.categorySpends.forEach { spend ->
-                                val isSelected = selectedSpend != null && spend.categoryId == selectedSpend.categoryId
-                                CategorySpendRow(
-                                    spend = spend,
-                                    selected = isSelected,
-                                    onClick = {
-                                        selectedCategoryId = if (isSelected) null else spend.categoryId
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Patrimony breakdown by account
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Distribuição por Conta e Cartão", style = MaterialTheme.typography.titleMedium)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text("Ativos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            BrlAmountText(cents = uiState.totalAssetsCents, color = colors.income, style = MaterialTheme.typography.titleSmall)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("Passivos / Faturas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            BrlAmountText(cents = uiState.totalLiabilitiesCents, color = colors.expense, style = MaterialTheme.typography.titleSmall)
-                        }
-                    }
-                    uiState.accounts.forEach { item ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    ReportCardId.CATEGORY_DONUT -> {
+                        val selectedSpend = uiState.categorySpends.firstOrNull { it.categoryId == selectedCategoryId && selectedCategoryId != null }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                AccountBrandBadge(account = item.account, size = 28.dp)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = item.account.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (item.account.creditLimitCents > 0L) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text("Despesas por Categoria", style = MaterialTheme.typography.titleMedium)
                                         Text(
-                                            text = "Limite ${formatBrlRespectingPrivacy(item.account.creditLimitCents)} • Disp. ${formatBrlRespectingPrivacy(item.availableCreditCents)}",
+                                            text = "Toque numa categoria para destacar ou abrir o extrato",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
+                                    if (selectedSpend != null) {
+                                        TextButton(onClick = { onOpenCategoryTransactions(selectedSpend.categoryId) }) {
+                                            Text("Ver extrato")
+                                        }
+                                    }
+                                }
+
+                                if (uiState.categorySpends.isEmpty()) {
+                                    EmptyStateCard(
+                                        title = "Sem despesas neste filtro",
+                                        description = "Ajuste os filtros ou registre novas despesas para visualizar o gráfico por categoria.",
+                                        showIllustration = false
+                                    )
+                                } else {
+                                    CategoryDonutChart(
+                                        spends = uiState.categorySpends,
+                                        totalExpenseCents = totalExpense,
+                                        selectedSpend = selectedSpend
+                                    )
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        uiState.categorySpends.forEach { spend ->
+                                            val isSelected = selectedSpend != null && spend.categoryId == selectedSpend.categoryId
+                                            CategorySpendRow(
+                                                spend = spend,
+                                                selected = isSelected,
+                                                onClick = {
+                                                    selectedCategoryId = if (isSelected) null else spend.categoryId
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                            BrlAmountText(
-                                cents = item.currentBalanceCents,
-                                color = if (item.currentBalanceCents < 0) colors.expense else MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
+                        }
+                    }
+
+                    ReportCardId.ACCOUNT_DISTRIBUTION -> {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text("Distribuição por Conta e Cartão", style = MaterialTheme.typography.titleMedium)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column {
+                                        Text("Ativos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        BrlAmountText(cents = uiState.totalAssetsCents, color = colors.income, style = MaterialTheme.typography.titleSmall)
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("Passivos / Faturas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        BrlAmountText(cents = uiState.totalLiabilitiesCents, color = colors.expense, style = MaterialTheme.typography.titleSmall)
+                                    }
+                                }
+                                uiState.accounts.forEach { item ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                            AccountBrandBadge(account = item.account, size = 28.dp)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Column {
+                                                Text(
+                                                    text = item.account.name,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (item.account.creditLimitCents > 0L) {
+                                                    Text(
+                                                        text = "Limite ${formatBrlRespectingPrivacy(item.account.creditLimitCents)} • Disp. ${formatBrlRespectingPrivacy(item.availableCreditCents)}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        BrlAmountText(
+                                            cents = item.currentBalanceCents,
+                                            color = if (item.currentBalanceCents < 0) colors.expense else MaterialTheme.colorScheme.onSurface,
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -571,6 +670,94 @@ fun ReportsScreen(
             onClear = onClearReportFilters,
             onDismiss = { showFilterSheet = false }
         )
+    }
+}
+
+@Composable
+private fun DraggableReportCardContainer(
+    cardId: ReportCardId,
+    isDragging: Boolean,
+    dragOffsetY: Float,
+    accentBorderColor: Color,
+    onDragStart: () -> Unit,
+    onDragDelta: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(if (isDragging) 2f else 0f)
+            .graphicsLayer {
+                translationY = dragOffsetY
+                scaleX = if (isDragging) 1.015f else 1f
+                scaleY = if (isDragging) 1.015f else 1f
+                shadowElevation = if (isDragging) 18f else 0f
+            }
+            .testTag("report_card_${cardId.name.lowercase()}"),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = cardId.titlePt,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isDragging) accentBorderColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Surface(
+                modifier = Modifier
+                    .pointerInput(cardId) {
+                        detectDragGestures(
+                            onDragStart = { onDragStart() },
+                            onDragEnd = { onDragEnd() },
+                            onDragCancel = { onDragEnd() },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                onDragDelta(dragAmount.y)
+                            }
+                        )
+                    }
+                    .testTag("report_drag_handle_${cardId.name.lowercase()}"),
+                shape = RoundedCornerShape(999.dp),
+                color = if (isDragging) {
+                    accentBorderColor.copy(alpha = 0.22f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (isDragging) accentBorderColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DragHandle,
+                        contentDescription = "Arrastar para reordenar ${cardId.titlePt}",
+                        tint = if (isDragging) accentBorderColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = Color.Transparent,
+            border = if (isDragging) BorderStroke(1.5.dp, accentBorderColor) else null
+        ) {
+            content()
+        }
     }
 }
 

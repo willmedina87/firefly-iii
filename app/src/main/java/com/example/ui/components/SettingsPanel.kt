@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DarkMode
@@ -62,6 +63,7 @@ fun SettingsPanel(
     onExportJsonBackup: () -> Unit,
     onRestoreJsonBackup: () -> Unit,
     onImportStatement: (targetAccountId: Long) -> Unit,
+    onScanDuplicates: () -> Unit = {},
     onConnectGoogleAccount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -247,6 +249,17 @@ fun SettingsPanel(
                     Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Selecionar arquivo CSV ou OFX")
+                }
+
+                OutlinedButton(
+                    onClick = onScanDuplicates,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_scan_duplicates_button")
+                ) {
+                    Icon(Icons.Filled.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Limpar lançamentos duplicados")
                 }
             }
         }

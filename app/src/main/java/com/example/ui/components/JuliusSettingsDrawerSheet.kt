@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
@@ -78,6 +79,7 @@ fun JuliusSettingsDrawerSheet(
     onExportJsonBackup: () -> Unit,
     onRestoreJsonBackup: () -> Unit,
     onOpenImportStatement: () -> Unit,
+    onScanDuplicates: () -> Unit = {},
     onOpenAccounts: () -> Unit,
     onOpenCategories: () -> Unit,
     onOpenRecurrences: () -> Unit,
@@ -268,6 +270,12 @@ fun JuliusSettingsDrawerSheet(
                 label = "Importar extrato (OFX / CSV)",
                 onClick = onOpenImportStatement,
                 testTag = "drawer_import_statement"
+            )
+            DrawerActionItem(
+                icon = Icons.Filled.CleaningServices,
+                label = "Limpar lançamentos duplicados",
+                onClick = onScanDuplicates,
+                testTag = "drawer_scan_duplicates"
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

@@ -1,6 +1,6 @@
 # Julius — Controle Financeiro Pessoal (Android)
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.4.2-D4AF6A?labelColor=0A0C10)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.4.3-D4AF6A?labelColor=0A0C10)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-0B6E53?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
@@ -14,6 +14,9 @@
 
 ## Novidades (`1.4.x`)
 
+- **Importação OFX/CSV com Prévia, Barra de Progresso, Deduplicação por `FITID` & Limpador de Duplicados (`1.4.3`)**: ao importar arquivos OFX/CSV, o Julius analisa o arquivo, exibe uma **pré-visualização** marcando itens já existentes (com proteção contra cliques repetidos e `FITID` bancário), grava com **barra de progresso em tempo real** e oferece em **Ajustes** a ferramenta **Limpar lançamentos duplicados** com prévia antes de apagar.
+- **Relatórios Personalizáveis com Drag-and-Drop (`1.4.3`)**: reorganize a ordem dos cards na aba **Relatórios** arrastando pela alça (`≡`) de cada card, com salvamento automático no aparelho e botão rápido para restaurar a ordem padrão.
+- **Ordenação Unificada & Deslize Bidirecional (`1.4.3`)**: tanto no **Início** quanto no **Extrato**, os lançamentos avulsos aparecem do mais recente para o mais antigo no mês, seguidos pelo bloco **Fixas e Parceladas**; deslizar para a direita agora alterna instantaneamente **Pendente ↔ Efetivada** (com feedback visual verde/âmbar) em ambas as telas.
 - **Configurador Interativo de Parcelamento (`1.4.2`)**: ao selecionar **Parcelada** (na criação ou edição), abre a folha **Configurar repetição** com seletores `⌄ / ⌃` para **Começar na parcela** (ideal para compras já em andamento, ex.: `4/10` até `10/10`), **Total de parcelas (`2` a `60`)**, **Frequência** (*Mensal, Semanal, Bimestral, Trimestral, Anual* ou *Diária*) e modo **Valor total (dividir)** vs. **Valor por parcela** com prévia em tempo real.
 - **Parcelamento Completo na Edição (`1.4.1`)**: converta lançamentos avulsos/fixos em séries parceladas ou recalcule séries existentes preservando o status de pagamento das parcelas anteriores.
 - **Repaginação Visual *Obsidiana & Champanhe* (Private Banking)**: nova identidade visual escura em obsidiana profundo (`#0A0C10`) com superfícies grafite acetinadas, bordas luminosas ultrafinas (`1px`) e acentos em **ouro champanhe escovado (`#D4AF6A`)** — mantendo também contraparte clara refinada (*Porcelana & Champanhe*) configurável nos Ajustes.

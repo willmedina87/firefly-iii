@@ -33,10 +33,21 @@ import com.example.util.BrazilianFormatters
 import com.example.util.DataPortabilityManager
 import com.example.util.ImportedStatementRow
 import com.example.util.SeriesProjectionEngine
+import com.example.util.StatementImportPreview
+import com.example.util.StatementImportPreviewItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.YearMonth
+
+data class DuplicateTransactionGroup(
+    val key: String,
+    val keep: TransactionEntity,
+    val duplicates: List<TransactionEntity>,
+    val accountName: String
+)
 
 class FireflyRepository(
     private val context: Context,
@@ -45,6 +56,7 @@ class FireflyRepository(
 ) {
     private val prefs = context.getSharedPreferences("firefly_brasil_prefs", Context.MODE_PRIVATE)
     private val notifPrefs = NotificationCapturePreferences(context)
+    private val statementImportMutex = Mutex()
 
     val accounts: Flow<List<AccountEntity>> = db.accountDao().observeAll()
     val categories: Flow<List<CategoryEntity>> = db.categoryDao().observeAll()
@@ -1860,7 +1872,10 @@ class FireflyRepository(
         entities.transactions.size
     }
 
-    suspend fun importStatementFile(content: String, targetAccountId: Long): Result<Int> = runCatching {
+    suspend fun prepareStatementImportPreview(
+        content: String,
+        targetAccountId: Long
+    ): Result<StatementImportPreview> = runCatching {
         val accounts = db.accountDao().getAllOnce()
         val targetAcc = accounts.firstOrNull { it.id == targetAccountId }
             ?: accounts.firstOrNull()
@@ -1870,53 +1885,218 @@ class FireflyRepository(
         if (rows.isEmpty()) error("Nenhum lançamento válido encontrado no arquivo CSV/OFX.")
 
         val existing = db.transactionDao().getAllOnce()
+        val existingFitIds = existing
+            .filter { it.sourceAccountId == targetAcc.id }
+            .mapNotNull { DataPortabilityManager.extractFitIdFromNotes(it.notes) }
+            .toMutableSet()
         val existingFingerprints = existing.map {
-            "${it.sourceAccountId}|${it.epochDay}|${it.amountCents}|${it.description.lowercase().trim()}"
+            DataPortabilityManager.buildStatementFingerprint(
+                accountId = it.sourceAccountId,
+                epochDay = it.epochDay,
+                amountCents = it.amountCents,
+                type = it.type,
+                description = it.description
+            )
         }.toMutableSet()
 
         val categories = db.categoryDao().getAllOnce()
+        val categoryMap = categories.associateBy { it.id }
         val rules = db.merchantRuleDao().getAllOnce()
 
-        var imported = 0
-        for (row in rows) {
-            val fp = "${targetAcc.id}|${row.epochDay}|${row.amountCents}|${row.description.lowercase().trim()}"
-            if (fp in existingFingerprints) continue
-            existingFingerprints.add(fp)
+        val seenInFileFitIds = mutableSetOf<String>()
+        val seenInFileFingerprints = mutableSetOf<String>()
 
-            val normDesc = BrazilianNotificationParser.normalizeMerchantPattern(row.description)
-            val ruleCat = rules.firstOrNull {
-                it.normalizedPattern.length >= 3 && normDesc.contains(it.normalizedPattern)
-            }?.categoryId?.takeIf { cid -> categories.any { it.id == cid } }
-
-            val dueDay = if (isCard) {
-                BrazilianFormatters.calculateCardDueEpochDay(row.epochDay, targetAcc.closingDay, targetAcc.dueDay)
-            } else {
-                row.epochDay
-            }
-
-            val tx = TransactionEntity(
-                id = 0L,
-                description = row.description,
+        val previewItems = rows.mapIndexed { idx, row ->
+            val fp = DataPortabilityManager.buildStatementFingerprint(
+                accountId = targetAcc.id,
+                epochDay = row.epochDay,
                 amountCents = row.amountCents,
                 type = row.type,
-                epochDay = row.epochDay,
-                dueEpochDay = dueDay,
-                isSettled = !isCard,
-                settledEpochDay = if (!isCard) row.epochDay else null,
-                launchNature = LaunchNature.VARIABLE,
-                sourceAccountId = targetAcc.id,
-                categoryId = ruleCat,
-                notes = row.notes
+                description = row.description
             )
-            saveTransaction(tx)
-            imported++
+            val fitId = row.fitId
+            val dupReason = when {
+                fitId != null && fitId in existingFitIds -> "Já importado (ID bancário)"
+                fitId != null && !seenInFileFitIds.add(fitId) -> "Repetido no arquivo (ID bancário)"
+                fitId == null && fp in existingFingerprints -> "Já existe no extrato"
+                fitId == null && !seenInFileFingerprints.add(fp) -> "Repetido no arquivo"
+                fitId != null && fp in existingFingerprints -> "Já existe no extrato"
+                else -> null
+            }
+
+            val normDesc = BrazilianNotificationParser.normalizeMerchantPattern(row.description)
+            val ruleCatId = rules.firstOrNull {
+                it.normalizedPattern.length >= 3 && normDesc.contains(it.normalizedPattern)
+            }?.categoryId?.takeIf { cid -> categoryMap.containsKey(cid) }
+
+            StatementImportPreviewItem(
+                index = idx,
+                row = row,
+                isDuplicate = dupReason != null,
+                duplicateReason = dupReason,
+                suggestedCategoryName = ruleCatId?.let { categoryMap[it]?.name }
+            )
         }
-        imported
+
+        val dupCount = previewItems.count { it.isDuplicate }
+        StatementImportPreview(
+            targetAccountId = targetAcc.id,
+            targetAccountName = targetAcc.name,
+            isCreditCard = isCard,
+            items = previewItems,
+            newCount = previewItems.size - dupCount,
+            duplicateCount = dupCount
+        )
+    }
+
+    suspend fun executeStatementImport(
+        targetAccountId: Long,
+        selectedRows: List<ImportedStatementRow>,
+        onProgress: (processed: Int, total: Int, currentDesc: String) -> Unit = { _, _, _ -> }
+    ): Result<Int> = statementImportMutex.withLock {
+        runCatching {
+            if (selectedRows.isEmpty()) return@runCatching 0
+            val accounts = db.accountDao().getAllOnce()
+            val targetAcc = accounts.firstOrNull { it.id == targetAccountId }
+                ?: accounts.firstOrNull()
+                ?: error("Nenhuma conta cadastrada para importação.")
+            val isCard = targetAcc.type == AccountType.CREDIT_CARD
+
+            val existing = db.transactionDao().getAllOnce()
+            val existingFitIds = existing
+                .filter { it.sourceAccountId == targetAcc.id }
+                .mapNotNull { DataPortabilityManager.extractFitIdFromNotes(it.notes) }
+                .toMutableSet()
+            val existingFingerprints = existing.map {
+                DataPortabilityManager.buildStatementFingerprint(
+                    accountId = it.sourceAccountId,
+                    epochDay = it.epochDay,
+                    amountCents = it.amountCents,
+                    type = it.type,
+                    description = it.description
+                )
+            }.toMutableSet()
+
+            val categories = db.categoryDao().getAllOnce()
+            val rules = db.merchantRuleDao().getAllOnce()
+            val total = selectedRows.size
+            var imported = 0
+
+            selectedRows.forEachIndexed { index, row ->
+                onProgress(index, total, row.description)
+                val fp = DataPortabilityManager.buildStatementFingerprint(
+                    accountId = targetAcc.id,
+                    epochDay = row.epochDay,
+                    amountCents = row.amountCents,
+                    type = row.type,
+                    description = row.description
+                )
+                val fitId = row.fitId
+                val isDup = (fitId != null && fitId in existingFitIds) || (fp in existingFingerprints)
+                if (!isDup) {
+                    if (fitId != null) existingFitIds.add(fitId)
+                    existingFingerprints.add(fp)
+
+                    val normDesc = BrazilianNotificationParser.normalizeMerchantPattern(row.description)
+                    val ruleCat = rules.firstOrNull {
+                        it.normalizedPattern.length >= 3 && normDesc.contains(it.normalizedPattern)
+                    }?.categoryId?.takeIf { cid -> categories.any { it.id == cid } }
+
+                    val dueDay = if (isCard) {
+                        BrazilianFormatters.calculateCardDueEpochDay(row.epochDay, targetAcc.closingDay, targetAcc.dueDay)
+                    } else {
+                        row.epochDay
+                    }
+
+                    val tx = TransactionEntity(
+                        id = 0L,
+                        description = row.description,
+                        amountCents = row.amountCents,
+                        type = row.type,
+                        epochDay = row.epochDay,
+                        dueEpochDay = dueDay,
+                        isSettled = !isCard,
+                        settledEpochDay = if (!isCard) row.epochDay else null,
+                        launchNature = LaunchNature.VARIABLE,
+                        sourceAccountId = targetAcc.id,
+                        categoryId = ruleCat,
+                        notes = row.notes
+                    )
+                    saveTransaction(tx)
+                    imported++
+                }
+                onProgress(index + 1, total, row.description)
+            }
+            imported
+        }
+    }
+
+    suspend fun importStatementFile(content: String, targetAccountId: Long): Result<Int> {
+        val preview = prepareStatementImportPreview(content, targetAccountId)
+            .getOrElse { return Result.failure(it) }
+        val newRows = preview.items.filter { !it.isDuplicate }.map { it.row }
+        return executeStatementImport(preview.targetAccountId, newRows)
+    }
+
+    suspend fun findDuplicateTransactions(): List<DuplicateTransactionGroup> {
+        val accountsById = db.accountDao().getAllOnce().associateBy { it.id }
+        val transactions = db.transactionDao().getAllOnce()
+        return detectDuplicateTransactionGroups(transactions, accountsById)
+    }
+
+    suspend fun removeDuplicateTransactions(idsToDelete: List<Long>): Int {
+        if (idsToDelete.isEmpty()) return 0
+        val idSet = idsToDelete.toSet()
+        val allTxs = db.transactionDao().getAllOnce()
+        var deleted = 0
+        for (tx in allTxs) {
+            if (tx.id in idSet) {
+                deleteTransaction(tx)
+                deleted++
+            }
+        }
+        return deleted
     }
 
     companion object {
         private const val KEY_PRESETS_SEEDED = "brazilian_presets_seeded_v1"
         private const val KEY_PDF_TAXONOMY_V2 = "pdf_taxonomy_applied_v2"
         private const val KEY_BILLS_MIGRATED_TO_FIXED = "legacy_bills_migrated_to_fixed_v1"
+
+        fun detectDuplicateTransactionGroups(
+            transactions: List<TransactionEntity>,
+            accountsById: Map<Long, AccountEntity>
+        ): List<DuplicateTransactionGroup> {
+            return transactions
+                .filter { it.id > 0L }
+                .groupBy { tx ->
+                    val baseFp = DataPortabilityManager.buildStatementFingerprint(
+                        accountId = tx.sourceAccountId,
+                        epochDay = tx.epochDay,
+                        amountCents = tx.amountCents,
+                        type = tx.type,
+                        description = tx.description
+                    )
+                    "$baseFp|${tx.launchNature.name}|${tx.installmentIndex ?: 0}"
+                }
+                .filterValues { it.size > 1 }
+                .map { (key, group) ->
+                    // Mantém o registro mais completo (categorizado, efetivado e mais antigo)
+                    val sorted = group.sortedWith(
+                        compareByDescending<TransactionEntity> { it.categoryId != null }
+                            .thenByDescending { it.isSettled }
+                            .thenBy { it.id }
+                    )
+                    val keep = sorted.first()
+                    val dups = sorted.drop(1)
+                    DuplicateTransactionGroup(
+                        key = key,
+                        keep = keep,
+                        duplicates = dups,
+                        accountName = accountsById[keep.sourceAccountId]?.name ?: "Conta"
+                    )
+                }
+                .sortedByDescending { it.keep.epochDay }
+        }
     }
 }
