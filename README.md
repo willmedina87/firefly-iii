@@ -1,6 +1,6 @@
 # Julius — Controle Financeiro Pessoal (Android)
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.4.3-D4AF6A?labelColor=0A0C10)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.5.0-D4AF6A?labelColor=0A0C10)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-0B6E53?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
@@ -8,9 +8,13 @@
 ![Firebase](https://img.shields.io/badge/Firebase-Auth%20%2B%20Firestore-FFCA28?logo=firebase&logoColor=black)
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-APK%20Automatizado-2088FF?logo=githubactions&logoColor=white)
 
-**Julius** é um aplicativo Android nativo de gestão financeira pessoal feito 100% em **Português do Brasil (`pt-BR`)**, com moeda **Real Brasileiro (`R$`)**, datas no padrão **`DD/MM/AAAA`**, estética **Private Banking (*Obsidiana & Champanhe*)**, arquitetura **offline-first** (Room SQLite), **sincronização em tempo real entre dispositivos** via Firebase (ou uso **100% offline**), **projeção automática de receitas e despesas fixas/parceladas**, **cartões adicionais/de terceiros com fatura PDF + Pix Copia e Cola (BR Code)**, **captura inteligente de notificações bancárias e SMS**, **bloqueio por biometria/PIN** e **backup/importação em CSV, JSON, OFX e PDF**.
+**Julius** é um aplicativo Android nativo de gestão financeira pessoal feito 100% em **Português do Brasil (`pt-BR`)**, com moeda **Real Brasileiro (`R$`)**, datas no padrão **`DD/MM/AAAA`**, estética **Private Banking (*Obsidiana & Champanhe*)**, arquitetura **offline-first** (Room SQLite), **sincronização em tempo real entre dispositivos** via Firebase (ou uso **100% offline**), **projeção automática de receitas e despesas fixas/parceladas**, **cartões adicionais/de terceiros com fatura PDF + Pix Copia e Cola (BR Code)**, **captura inteligente de notificações bancárias e SMS**, **tutorial interativo de primeiro acesso**, **bloqueio por biometria/PIN** e **backup/importação em CSV, JSON, OFX e PDF**.
 
 ---
+
+## Novidades (`1.5.0`)
+
+- **Tutorial Interativo de Primeiro Acesso (Coachmarks em 6 passos)**: na primeira abertura do app, um tour guiado com holofote luminoso em **ouro champanhe (`#D4AF6A`)** sobre a interface real apresenta os 6 pilares do Julius (*Menu lateral `J`*, *Economia mensal*, *Botão `+` metálico*, *Carrossel Minhas Contas*, *Planejar* e *Mais / Notificações & Nuvem*) com navegação *Pular / Voltar / Próximo / Concluir*, auto-rolagem inteligente e opção **Rever tutorial guiado** no Menu Lateral e em Ajustes.
 
 ## Novidades (`1.4.x`)
 

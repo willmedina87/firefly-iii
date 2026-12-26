@@ -130,6 +130,7 @@ fun MoreScreen(
     onRestoreJsonBackup: () -> Unit = {},
     onImportStatement: (Long) -> Unit = {},
     onScanDuplicates: () -> Unit = {},
+    onRestartGuidedTour: () -> Unit = {},
     onConnectGoogleAccount: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     onSignOut: () -> Unit,
@@ -379,6 +380,7 @@ fun MoreScreen(
                         onRestoreJsonBackup = onRestoreJsonBackup,
                         onImportStatement = onImportStatement,
                         onScanDuplicates = onScanDuplicates,
+                        onRestartGuidedTour = onRestartGuidedTour,
                         onConnectGoogleAccount = onConnectGoogleAccount
                     )
                 }

@@ -177,6 +177,12 @@ class MainActivity : FragmentActivity() {
                                 onResetReportCardsOrder = {
                                     appPreferences.resetReportCardsOrder()
                                 },
+                                onCompleteOnboardingTour = {
+                                    appPreferences.setOnboardingTourCompleted(true)
+                                },
+                                onResetOnboardingTour = {
+                                    appPreferences.setOnboardingTourCompleted(false)
+                                },
                                 onConnectGoogleAccount = {
                                     appPreferences.setOfflineOnlyMode(false)
                                 },

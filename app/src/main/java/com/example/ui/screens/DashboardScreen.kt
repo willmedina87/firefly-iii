@@ -90,11 +90,16 @@ import com.example.ui.theme.LocalJuliusColors
 import com.example.ui.theme.ObsidianHeroBottom
 import com.example.ui.theme.ObsidianHeroMid
 import com.example.ui.theme.ObsidianHeroTop
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import com.example.ui.components.JuliusTourStepId
+import com.example.ui.components.tourTarget
 import com.example.util.BrazilianFormatters
 
 @Composable
 fun DashboardScreen(
     uiState: FireflyUiState,
+    activeTourStepId: JuliusTourStepId? = null,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onGoToCurrentMonth: () -> Unit,
@@ -114,6 +119,7 @@ fun DashboardScreen(
 ) {
     val colors = LocalJuliusColors.current
     val hideAmounts = LocalHideAmounts.current
+    val listState = rememberLazyListState()
     val todayEpoch = BrazilianFormatters.currentEpochDay()
     val upcomingDueExpenses = uiState.upcomingDueExpenses
     val liquidAccounts = uiState.accounts.filter {
@@ -125,7 +131,31 @@ fun DashboardScreen(
     val monthIncomeCount = uiState.monthTransactions.count { !it.isExcludedFromBudget && it.transaction.type == TransactionType.INCOME }
     val monthExpenseCount = uiState.monthTransactions.count { !it.isExcludedFromBudget && it.transaction.type == TransactionType.EXPENSE }
 
+    // Rola suavemente até o elemento focado durante o tutorial guiado
+    LaunchedEffect(activeTourStepId, uiState.pendingNotifications.isNotEmpty(), liquidAccounts.isNotEmpty()) {
+        if (activeTourStepId == null) return@LaunchedEffect
+        val hasPendingNotif = uiState.pendingNotifications.isNotEmpty()
+        val hasLiquid = liquidAccounts.isNotEmpty()
+        val targetIndex = when (activeTourStepId) {
+            JuliusTourStepId.APP_MENU_ICON -> 0
+            JuliusTourStepId.MONTHLY_SAVINGS_CARD -> if (hasPendingNotif) 3 else 2
+            JuliusTourStepId.ACCOUNTS_CAROUSEL -> {
+                var idx = 2 // header + monthSelector
+                if (hasPendingNotif) idx++
+                idx++ // hero card
+                if (hasLiquid) idx++
+                idx++ // quick actions
+                idx
+            }
+            else -> null
+        }
+        if (targetIndex != null) {
+            runCatching { listState.animateScrollToItem(targetIndex) }
+        }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .testTag("dashboard_screen"),
@@ -133,7 +163,7 @@ fun DashboardScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Editorial Brand Header (toque no ícone do app abre o menu lateral de ajustes)
-        item {
+        item(key = "tour_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -153,7 +183,8 @@ fun DashboardScreen(
                         contentDescription = "Abrir menu de ajustes do Julius",
                         modifier = Modifier
                             .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(RoundedCornerShape(12.dp))
+                            .tourTarget(JuliusTourStepId.APP_MENU_ICON),
                         contentScale = ContentScale.Fit
                     )
                     Spacer(modifier = Modifier.width(11.dp))
@@ -322,8 +353,11 @@ fun DashboardScreen(
         }
 
         // Accounts carousel
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "tour_accounts_carousel") {
+            Column(
+                modifier = Modifier.tourTarget(JuliusTourStepId.ACCOUNTS_CAROUSEL),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 SectionHeader(
                     title = "Minhas Contas",
                     actionLabel = "Gerenciar",
@@ -609,6 +643,7 @@ private fun MonthlySavingsHeroCard(
                 )
             }
             .padding(20.dp)
+            .tourTarget(JuliusTourStepId.MONTHLY_SAVINGS_CARD)
             .testTag("dashboard_monthly_savings_card")
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

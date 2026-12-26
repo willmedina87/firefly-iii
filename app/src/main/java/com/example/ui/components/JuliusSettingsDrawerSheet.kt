@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.Badge
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,6 +87,7 @@ fun JuliusSettingsDrawerSheet(
     onOpenNotifications: () -> Unit,
     onOpenSync: () -> Unit,
     onOpenFullSettings: () -> Unit,
+    onRestartGuidedTour: () -> Unit = {},
     onConnectGoogleAccount: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -323,6 +325,12 @@ fun JuliusSettingsDrawerSheet(
                 label = "Todos os ajustes",
                 onClick = onOpenFullSettings,
                 testTag = "drawer_nav_settings"
+            )
+            DrawerActionItem(
+                icon = Icons.Outlined.Explore,
+                label = "Rever tutorial guiado",
+                onClick = onRestartGuidedTour,
+                testTag = "drawer_restart_tour"
             )
 
             if (!isOfflineMode) {

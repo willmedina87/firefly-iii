@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -64,6 +65,7 @@ fun SettingsPanel(
     onRestoreJsonBackup: () -> Unit,
     onImportStatement: (targetAccountId: Long) -> Unit,
     onScanDuplicates: () -> Unit = {},
+    onRestartGuidedTour: () -> Unit = {},
     onConnectGoogleAccount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -260,6 +262,36 @@ fun SettingsPanel(
                     Icon(Icons.Filled.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Limpar lançamentos duplicados")
+                }
+            }
+        }
+
+        // Ajuda & Tutorial Guiado
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Ajuda & Tutorial", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Reveja a apresentação interativa com os principais atalhos e recursos do Julius.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = onRestartGuidedTour,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_restart_tour_button")
+                ) {
+                    Icon(Icons.Outlined.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Rever tutorial guiado")
                 }
             }
         }

@@ -758,6 +758,29 @@ class JuliusCoreUnitTest {
         assertEquals(listOf(3L, 1L), variable.map { it.transaction.id })
         assertEquals(listOf(2L, 4L), recurring.map { it.transaction.id })
     }
+
+    @Test
+    fun guidedTourScript_coversAllSixStepsAndTransitionsCleanly() {
+        val script = com.example.ui.components.JuliusGuidedTourScript
+        assertEquals(6, script.totalSteps)
+        assertEquals(6, script.steps.map { it.id }.distinct().size)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), script.steps.map { it.stepNumber })
+        assertTrue(script.steps.all { it.title.isNotBlank() && it.description.isNotBlank() })
+
+        assertEquals(com.example.ui.components.JuliusTourStepId.APP_MENU_ICON, script.stepAt(0).id)
+        assertEquals(com.example.ui.components.JuliusTourStepId.MORE_TAB, script.stepAt(5).id)
+
+        assertEquals(1, script.nextIndex(0))
+        assertEquals(5, script.nextIndex(4))
+        assertNull(script.nextIndex(5))
+        assertTrue(script.isLastStep(5))
+        assertEquals(0, script.previousIndex(0))
+        assertEquals(3, script.previousIndex(4))
+
+        // Clamping seguro em índices fora do limite
+        assertEquals(1, script.stepAt(-5).stepNumber)
+        assertEquals(6, script.stepAt(99).stepNumber)
+    }
 }
 
 

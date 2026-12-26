@@ -27,11 +27,12 @@ data class AppSettingsState(
     val biometricLockEnabled: Boolean = false,
     val billRemindersEnabled: Boolean = true,
     val offlineOnlyMode: Boolean = false,
-    val reportCardsOrder: List<ReportCardId> = ReportCardId.entries
+    val reportCardsOrder: List<ReportCardId> = ReportCardId.entries,
+    val hasCompletedOnboardingTour: Boolean = false
 )
 
 /**
- * Gerenciador reativo de preferências locais do Julius (tema, privacidade, segurança, lembretes e ordem dos relatórios).
+ * Gerenciador reativo de preferências locais do Julius (tema, privacidade, segurança, lembretes, ordem dos relatórios e tutorial guiado).
  */
 class AppPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -49,7 +50,8 @@ class AppPreferences(context: Context) {
             biometricLockEnabled = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false),
             billRemindersEnabled = prefs.getBoolean(KEY_BILL_REMINDERS, true),
             offlineOnlyMode = prefs.getBoolean(KEY_OFFLINE_ONLY, false),
-            reportCardsOrder = parseReportCardsOrderCsv(savedOrderCsv)
+            reportCardsOrder = parseReportCardsOrderCsv(savedOrderCsv),
+            hasCompletedOnboardingTour = prefs.getBoolean(KEY_ONBOARDING_TOUR_COMPLETED, false)
         )
     }
 
@@ -95,6 +97,11 @@ class AppPreferences(context: Context) {
         _settings.value = _settings.value.copy(reportCardsOrder = ReportCardId.entries)
     }
 
+    fun setOnboardingTourCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_TOUR_COMPLETED, completed).apply()
+        _settings.value = _settings.value.copy(hasCompletedOnboardingTour = completed)
+    }
+
     companion object {
         private const val PREFS_NAME = "julius_app_settings_v1"
         private const val KEY_THEME_MODE = "theme_mode"
@@ -103,6 +110,7 @@ class AppPreferences(context: Context) {
         private const val KEY_BILL_REMINDERS = "bill_reminders"
         private const val KEY_OFFLINE_ONLY = "offline_only_mode"
         private const val KEY_REPORT_CARDS_ORDER = "report_cards_order"
+        private const val KEY_ONBOARDING_TOUR_COMPLETED = "onboarding_tour_completed"
 
         fun normalizeReportCardsOrder(raw: List<ReportCardId>): List<ReportCardId> {
             val distinct = raw.distinct().toMutableList()

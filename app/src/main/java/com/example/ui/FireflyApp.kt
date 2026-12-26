@@ -105,17 +105,25 @@ import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
 import com.example.data.model.UnifiedFilterCriteria
 import com.example.notifications.BillReminderWorker
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.components.AccountEditorDialog
 import com.example.ui.components.CreditCardInvoiceSheet
 import com.example.ui.components.DuplicateCleanupDialog
+import com.example.ui.components.JuliusGuidedTourOverlay
+import com.example.ui.components.JuliusGuidedTourScript
 import com.example.ui.components.JuliusSettingsDrawerSheet
+import com.example.ui.components.JuliusTourStepId
+import com.example.ui.components.LocalTourTargetRegistry
 import com.example.ui.components.MonthlyFlowBreakdownSheet
 import com.example.ui.components.PayBillDialog
 import com.example.ui.components.PdfExportDialog
 import com.example.ui.components.StatementAnalyzingDialog
 import com.example.ui.components.StatementImportPreviewDialog
 import com.example.ui.components.StatementImportProgressDialog
+import com.example.ui.components.TourTargetRegistry
 import com.example.ui.components.TransactionEditorSheet
+import com.example.ui.components.tourTarget
+import kotlinx.coroutines.delay
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.MoreScreen
 import com.example.ui.screens.PlanningScreen
@@ -175,6 +183,8 @@ fun FireflyApp(
     onToggleBillReminders: (Boolean) -> Unit = {},
     onSaveReportCardsOrder: (List<ReportCardId>) -> Unit = {},
     onResetReportCardsOrder: () -> Unit = {},
+    onCompleteOnboardingTour: () -> Unit = {},
+    onResetOnboardingTour: () -> Unit = {},
     onConnectGoogleAccount: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
@@ -188,6 +198,11 @@ fun FireflyApp(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+
+    val tourRegistry = remember { TourTargetRegistry() }
+    var isTourActive by remember { mutableStateOf(false) }
+    var tourStepIndex by remember { mutableIntStateOf(0) }
+    var tourDismissedThisSession by remember { mutableStateOf(false) }
 
     var showTransactionSheet by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -220,6 +235,36 @@ fun FireflyApp(
         moreInitialTab = tabIndex
         moreTabNonce++
         navigateTopLevel(MoreRoute)
+    }
+
+    fun startGuidedTour() {
+        onResetOnboardingTour()
+        tourDismissedThisSession = false
+        navigateTopLevel(DashboardRoute)
+        tourStepIndex = 0
+        isTourActive = true
+    }
+
+    fun finishGuidedTour() {
+        isTourActive = false
+        tourDismissedThisSession = true
+        onCompleteOnboardingTour()
+    }
+
+    // Dispara automaticamente no primeiro acesso (quando autenticado/offline, pronto e sem shortcut pendente)
+    LaunchedEffect(uiState.isReady, appSettings.hasCompletedOnboardingTour, initialShortcutAction) {
+        if (uiState.isReady &&
+            !appSettings.hasCompletedOnboardingTour &&
+            !tourDismissedThisSession &&
+            initialShortcutAction == null
+        ) {
+            delay(450L)
+            if (!isTourActive && !drawerState.isOpen && !showTransactionSheet) {
+                navigateTopLevel(DashboardRoute)
+                tourStepIndex = 0
+                isTourActive = true
+            }
+        }
     }
 
     // Handle Android App Shortcuts & Bill Reminder Notification clicks
@@ -395,9 +440,11 @@ fun FireflyApp(
 
     val isOnDashboard = currentDestination?.hasRoute(DashboardRoute::class) == true
 
+    CompositionLocalProvider(LocalTourTargetRegistry provides tourRegistry) {
+    Box(modifier = Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = drawerState.isOpen || isOnDashboard,
+        gesturesEnabled = !isTourActive && (drawerState.isOpen || isOnDashboard),
         drawerContent = {
             JuliusSettingsDrawerSheet(
                 appSettings = appSettings,
@@ -464,6 +511,10 @@ fun FireflyApp(
                     coroutineScope.launch { drawerState.close() }
                     openMoreTab(5)
                 },
+                onRestartGuidedTour = {
+                    coroutineScope.launch { drawerState.close() }
+                    startGuidedTour()
+                },
                 onConnectGoogleAccount = {
                     coroutineScope.launch { drawerState.close() }
                     onConnectGoogleAccount()
@@ -492,6 +543,11 @@ fun FireflyApp(
                         val selected = currentDestination?.hasRoute(item.route::class) == true
                         val label = stringResource(item.labelRes)
                         val pendingBadgeCount = if (item.route == MoreRoute) uiState.pendingNotifications.size else 0
+                        val tourStepForItem = when (item.route) {
+                            PlanningRoute -> JuliusTourStepId.PLANNING_TAB
+                            MoreRoute -> JuliusTourStepId.MORE_TAB
+                            else -> null
+                        }
                         NavigationRailItem(
                             selected = selected,
                             onClick = { navigateTopLevel(item.route) },
@@ -510,7 +566,9 @@ fun FireflyApp(
                                 }
                             },
                             label = { Text(label) },
-                            modifier = Modifier.testTag(item.testTag)
+                            modifier = Modifier
+                                .then(if (tourStepForItem != null) Modifier.tourTarget(tourStepForItem) else Modifier)
+                                .testTag(item.testTag)
                         )
                     }
                 }
@@ -532,7 +590,9 @@ fun FireflyApp(
                             },
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.testTag("fab_new_transaction")
+                            modifier = Modifier
+                                .tourTarget(JuliusTourStepId.ADD_TRANSACTION_BUTTON)
+                                .testTag("fab_new_transaction")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
@@ -575,6 +635,7 @@ fun FireflyApp(
                         composable<DashboardRoute> {
                             DashboardScreen(
                                 uiState = uiState,
+                                activeTourStepId = if (isTourActive) JuliusGuidedTourScript.stepAt(tourStepIndex).id else null,
                                 onPreviousMonth = viewModel::previousMonth,
                                 onNextMonth = viewModel::nextMonth,
                                 onGoToCurrentMonth = viewModel::goToCurrentMonth,
@@ -805,6 +866,7 @@ fun FireflyApp(
                                     openStatementImportLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
                                 },
                                 onScanDuplicates = viewModel::scanDuplicateTransactions,
+                                onRestartGuidedTour = { startGuidedTour() },
                                 onConnectGoogleAccount = onConnectGoogleAccount,
                                 onShowMessage = viewModel::showMessage,
                                 onSignOut = onSignOut
@@ -814,6 +876,27 @@ fun FireflyApp(
                 }
             }
         }
+    }
+    }
+
+    if (isTourActive) {
+        JuliusGuidedTourOverlay(
+            stepIndex = tourStepIndex,
+            registry = tourRegistry,
+            onNext = {
+                val next = JuliusGuidedTourScript.nextIndex(tourStepIndex)
+                if (next == null) {
+                    finishGuidedTour()
+                } else {
+                    tourStepIndex = next
+                }
+            },
+            onPrevious = {
+                tourStepIndex = JuliusGuidedTourScript.previousIndex(tourStepIndex)
+            },
+            onSkip = { finishGuidedTour() }
+        )
+    }
     }
     }
 
@@ -1175,10 +1258,16 @@ private fun JuliusFloatingGlassBottomBar(
                     val label = stringResource(item.labelRes)
                     val pendingBadgeCount = if (item.route == MoreRoute) pendingNotificationCount else 0
                     val interactionSource = remember { MutableInteractionSource() }
+                    val tourStepForItem = when (item.route) {
+                        PlanningRoute -> JuliusTourStepId.PLANNING_TAB
+                        MoreRoute -> JuliusTourStepId.MORE_TAB
+                        else -> null
+                    }
 
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .then(if (tourStepForItem != null) Modifier.tourTarget(tourStepForItem) else Modifier)
                             .clip(RoundedCornerShape(24.dp))
                             .background(
                                 if (selected) {
@@ -1253,6 +1342,7 @@ private fun JuliusFloatingGlassBottomBar(
                 Box(
                     modifier = Modifier
                         .size(46.dp)
+                        .tourTarget(JuliusTourStepId.ADD_TRANSACTION_BUTTON)
                         .clip(CircleShape)
                         .background(
                             brush = Brush.linearGradient(
