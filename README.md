@@ -1,6 +1,6 @@
 # Julius — Controle Financeiro Pessoal
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.6.0-D4AF6A?labelColor=0A0C10)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.6.1-D4AF6A?labelColor=0A0C10)
 
 **Julius** é um aplicativo de controle financeiro pessoal feito 100% em **Português do Brasil**, em **Real (`R$`)** e datas no formato **`DD/MM/AAAA`**. Ele reúne um visual elegante nos temas **escuro** (*Obsidiana & Champanhe*) e **claro** (*Porcelana & Champanhe*), funciona mesmo sem internet e pode ser sincronizado em tempo real entre mais de um celular.
 

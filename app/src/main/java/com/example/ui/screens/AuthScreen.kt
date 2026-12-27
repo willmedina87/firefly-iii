@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Lock
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -103,7 +106,7 @@ fun AuthScreen(
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(24.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -119,79 +122,91 @@ fun AuthScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_julius_monogram),
-                    contentDescription = "Julius Finanças",
+                // Conteúdo rolável: adapta-se automaticamente a telas compactas ou fonte aumentada do sistema
+                Column(
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(20.dp)),
-                    contentScale = ContentScale.Fit
-                )
-
-                Column(
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(
-                        text = "Julius",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_julius_monogram),
+                        contentDescription = "Julius Finanças",
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(18.dp)),
+                        contentScale = ContentScale.Fit
                     )
-                    Text(
-                        text = "Controle financeiro inteligente em R$, sincronizado em tempo real entre dois aparelhos.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
 
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AuthFeatureItem(
-                        icon = Icons.Outlined.CloudSync,
-                        tint = ChampagneGold,
-                        title = "Sincronização em tempo real",
-                        subtitle = "Conecte outro aparelho usando um código de convite de 6 caracteres."
-                    )
-                    AuthFeatureItem(
-                        icon = Icons.Outlined.NotificationsActive,
-                        tint = ChampagneGold,
-                        title = "Captura de bancos e SMS",
-                        subtitle = "Revise e confirme compras e Pix direto das notificações em 1 toque."
-                    )
-                    AuthFeatureItem(
-                        icon = Icons.Outlined.Lock,
-                        tint = ChampagneGold,
-                        title = "Privado e protegido",
-                        subtitle = "Apenas as contas Google convidadas acessam os seus lançamentos."
-                    )
-                }
-
-                errorMessage?.let { msg ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = ExpenseCoral.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, ExpenseCoral.copy(alpha = 0.30f))
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = msg,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ExpenseCoral,
-                            modifier = Modifier.padding(12.dp)
+                            text = "Julius",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
+                        Text(
+                            text = "Controle financeiro inteligente em R$, sincronizado em tempo real entre dois aparelhos.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AuthFeatureItem(
+                            icon = Icons.Outlined.CloudSync,
+                            tint = ChampagneGold,
+                            title = "Sincronização em tempo real",
+                            subtitle = "Conecte outro aparelho usando um código de convite de 6 caracteres."
+                        )
+                        AuthFeatureItem(
+                            icon = Icons.Outlined.NotificationsActive,
+                            tint = ChampagneGold,
+                            title = "Captura de bancos e SMS",
+                            subtitle = "Revise e confirme compras e Pix direto das notificações em 1 toque."
+                        )
+                        AuthFeatureItem(
+                            icon = Icons.Outlined.Lock,
+                            tint = ChampagneGold,
+                            title = "Privado e protegido",
+                            subtitle = "Apenas as contas Google convidadas acessam os seus lançamentos."
+                        )
+                    }
+
+                    errorMessage?.let { msg ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = ExpenseCoral.copy(alpha = 0.10f),
+                            border = BorderStroke(1.dp, ExpenseCoral.copy(alpha = 0.30f))
+                        ) {
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ExpenseCoral,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Spacer(modifier = Modifier.height(14.dp))
 
+                // Ações sempre visíveis no rodapé do cartão, independentemente da escala de fonte
                 Button(
                     onClick = {
                         errorMessage = null
@@ -241,15 +256,20 @@ fun AuthScreen(
                     }
                 }
 
+                Spacer(modifier = Modifier.height(6.dp))
+
                 TextButton(
                     onClick = onContinueOffline,
                     enabled = !isLoading,
-                    modifier = Modifier.testTag("continue_offline_button")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("continue_offline_button")
                 ) {
                     Text(
                         text = "Continuar apenas offline neste aparelho",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
