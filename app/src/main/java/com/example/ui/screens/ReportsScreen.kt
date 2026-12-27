@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.Button
@@ -112,6 +113,7 @@ fun ReportsScreen(
     onOpenCategoryTransactions: (Long?) -> Unit,
     onOpenPdfExport: (PdfReportTemplate) -> Unit,
     onExportCsv: () -> Unit,
+    onOpenAiAssistant: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LocalJuliusColors.current
@@ -321,6 +323,64 @@ fun ReportsScreen(
                             Text("Limpar")
                         }
                     }
+                }
+            }
+        }
+
+        // Card de destaque: Análise com IA (Local Offline, Minha IA ou API Direta)
+        item(key = "reports_ai_banner") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onOpenAiAssistant)
+                    .testTag("reports_open_ai_assistant"),
+                shape = RoundedCornerShape(18.dp),
+                color = colors.champagne.copy(alpha = 0.11f),
+                border = BorderStroke(1.dp, colors.champagne.copy(alpha = 0.42f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(colors.champagne.copy(alpha = 0.20f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = colors.champagne,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Análise com IA",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Diagnóstico offline, prompt pronto para sua IA ou API direta (${rf.range.labelPt})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "Abrir",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.champagne
+                    )
                 }
             }
         }

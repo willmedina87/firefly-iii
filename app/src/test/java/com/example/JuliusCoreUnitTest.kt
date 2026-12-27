@@ -781,6 +781,139 @@ class JuliusCoreUnitTest {
         assertEquals(1, script.stepAt(-5).stepNumber)
         assertEquals(6, script.stepAt(99).stepNumber)
     }
+
+    @Test
+    fun aiContextAndPromptFormatter_excludeThirdPartyCardsAndRespectPrivacy() {
+        val day = LocalDate.of(2026, 12, 15).toEpochDay()
+        val ownExpense = TransactionDisplay(
+            transaction = TransactionEntity(
+                id = 1L, description = "Mercado Central", amountCents = 45_000L,
+                type = TransactionType.EXPENSE, epochDay = day, dueEpochDay = day,
+                isSettled = true, launchNature = LaunchNature.VARIABLE, sourceAccountId = 1L
+            ),
+            sourceAccountName = "Nubank",
+            destinationAccountName = null,
+            categoryName = "Alimentação",
+            subcategoryName = null,
+            categoryColorHex = null,
+            categoryIconKey = null,
+            budgetName = null,
+            tags = emptyList(),
+            isCreditCard = false,
+            isExcludedFromBudget = false
+        )
+        val thirdPartyExpense = ownExpense.copy(
+            transaction = ownExpense.transaction.copy(id = 2L, description = "Compra Terceiro", amountCents = 99_900L),
+            isExcludedFromBudget = true
+        )
+        val income = ownExpense.copy(
+            transaction = ownExpense.transaction.copy(
+                id = 3L, description = "Salário", amountCents = 500_000L,
+                type = TransactionType.INCOME, launchNature = LaunchNature.FIXED
+            ),
+            categoryName = "Salário"
+        )
+
+        val state = com.example.ui.FireflyUiState(
+            reportTransactions = listOf(ownExpense, thirdPartyExpense, income)
+        )
+
+        val aggSnap = com.example.ai.FinancialContextBuilder.buildSnapshot(
+            uiState = state,
+            privacyLevel = com.example.ai.AiPrivacyLevel.AGGREGATED_ONLY
+        )
+        assertEquals(500_000L, aggSnap.monthlyIncomeCents)
+        assertEquals(45_000L, aggSnap.monthlyExpenseCents) // excluiu 99_900 do cartão de terceiro
+        assertEquals(2, aggSnap.transactionCount)
+        assertTrue(aggSnap.transactions.isEmpty())
+
+        val aggPrompt = com.example.ai.FinancialPromptFormatter.buildPrompt(
+            snapshot = aggSnap,
+            capability = com.example.ai.AiCapability.MONTHLY_HEALTH_CHECK
+        )
+        assertTrue(aggPrompt.contains("R$"))
+        assertTrue(!aggPrompt.contains("Mercado Central"))
+        assertTrue(!aggPrompt.contains("Compra Terceiro"))
+
+        val detSnap = com.example.ai.FinancialContextBuilder.buildSnapshot(
+            uiState = state,
+            privacyLevel = com.example.ai.AiPrivacyLevel.DETAILED_TRANSACTIONS
+        )
+        assertEquals(2, detSnap.transactions.size)
+        val detPrompt = com.example.ai.FinancialPromptFormatter.buildPrompt(
+            snapshot = detSnap,
+            capability = com.example.ai.AiCapability.FREEFORM_QA,
+            customQuestion = "Quanto gastei em alimentação?"
+        )
+        assertTrue(detPrompt.contains("Mercado Central"))
+        assertTrue(detPrompt.contains("Quanto gastei em alimentação?"))
+        assertTrue(!detPrompt.contains("Compra Terceiro"))
+    }
+
+    @Test
+    fun localFinancialAnalyzer_detectsDeficitCommitmentAndOutliers() = kotlinx.coroutines.runBlocking {
+        val snapshot = com.example.ai.FinancialContextSnapshot(
+            selectedMonth = "2026-12",
+            periodLabel = "dezembro de 2026",
+            transactionCount = 6,
+            privacyLevel = com.example.ai.AiPrivacyLevel.DETAILED_TRANSACTIONS,
+            monthlyIncomeCents = 400_000L,
+            monthlyExpenseCents = 450_000L,
+            monthlySavingsCents = -50_000L,
+            monthlySettledSavingsCents = -20_000L,
+            previousMonthIncomeCents = 400_000L,
+            previousMonthExpenseCents = 300_000L,
+            liquidBalanceCents = 100_000L,
+            reserveBalanceCents = 0L,
+            fixedIncomeCents = 400_000L,
+            fixedExpenseCents = 200_000L,
+            installmentExpenseCents = 100_000L,
+            variableExpenseCents = 150_000L,
+            topExpenseCategories = listOf(
+                com.example.ai.AiCategoryBreakdown("Moradia", 200_000L, 44),
+                com.example.ai.AiCategoryBreakdown("Lazer", 150_000L, 33)
+            ),
+            budgets = listOf(
+                com.example.ai.AiBudgetStatus("Lazer", 100_000L, 150_000L, 150)
+            ),
+            cashFlowTrend = listOf(
+                com.example.ai.AiMonthlyTrendPoint("2026-11", 400_000L, 300_000L, 100_000L),
+                com.example.ai.AiMonthlyTrendPoint("2026-12", 400_000L, 450_000L, -50_000L)
+            ),
+            transactions = listOf(
+                com.example.ai.AiTransactionItem("01/12/2026", "Café", "EXPENSE", "VARIABLE", 1_500L, true, "Alimentação", "Nubank"),
+                com.example.ai.AiTransactionItem("05/12/2026", "Padaria", "EXPENSE", "VARIABLE", 2_000L, true, "Alimentação", "Nubank"),
+                com.example.ai.AiTransactionItem("10/12/2026", "Farmácia", "EXPENSE", "VARIABLE", 3_000L, true, "Saúde", "Nubank"),
+                com.example.ai.AiTransactionItem("15/12/2026", "Show VIP", "EXPENSE", "VARIABLE", 80_000L, true, "Lazer", "Nubank")
+            )
+        )
+
+        val analyzer = com.example.ai.LocalFinancialAnalyzer()
+        val health = analyzer.analyze(snapshot, com.example.ai.AiCapability.MONTHLY_HEALTH_CHECK).getOrThrow()
+        assertTrue(health.insights.any { it.id == "savings_deficit" && it.severity == com.example.ai.AiInsightSeverity.CRITICAL })
+        assertTrue(health.insights.any { it.id == "high_commitment" })
+        assertTrue(health.insights.any { it.id == "budget_risk" })
+
+        val anomalies = analyzer.analyze(snapshot, com.example.ai.AiCapability.ANOMALY_DETECTION).getOrThrow()
+        assertTrue(anomalies.insights.any { it.id == "mom_spike" })
+        assertTrue(anomalies.insights.any { it.id == "variable_outlier" && it.title.contains("Show VIP") })
+
+        val qa = analyzer.ask(snapshot, "Qual minha maior categoria?").getOrThrow()
+        assertTrue(qa.contains("Moradia"))
+    }
+
+    @Test
+    fun directApiAiProvider_buildsPayloadsAndParsesGeminiAndOpenAiResponses() {
+        val geminiReq = com.example.ai.DirectApiAiProvider.buildGeminiRequestBody("Analise meu mês")
+        assertTrue(geminiReq.contains("Analise meu mês"))
+        val geminiResp = """{"candidates":[{"content":{"parts":[{"text":"Resumo Gemini ok"}]}}]}"""
+        assertEquals("Resumo Gemini ok", com.example.ai.DirectApiAiProvider.parseGeminiResponseText(geminiResp))
+
+        val openAiReq = com.example.ai.DirectApiAiProvider.buildOpenAiCompatibleRequestBody("llama-3.3-70b-versatile", "Analise meu mês")
+        assertTrue(openAiReq.contains("llama-3.3-70b-versatile"))
+        val openAiResp = """{"choices":[{"message":{"content":"Resumo OpenAI/Groq ok"}}]}"""
+        assertEquals("Resumo OpenAI/Groq ok", com.example.ai.DirectApiAiProvider.parseOpenAiCompatibleResponseText(openAiResp))
+    }
 }
 
 

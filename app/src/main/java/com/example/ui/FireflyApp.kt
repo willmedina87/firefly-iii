@@ -106,7 +106,11 @@ import com.example.data.model.TransactionType
 import com.example.data.model.UnifiedFilterCriteria
 import com.example.notifications.BillReminderWorker
 import androidx.compose.runtime.CompositionLocalProvider
+import com.example.ai.AiAnalysisMode
+import com.example.ai.AiPrivacyLevel
+import com.example.ai.AiProviderKind
 import com.example.ui.components.AccountEditorDialog
+import com.example.ui.components.AiAssistantSheet
 import com.example.ui.components.CreditCardInvoiceSheet
 import com.example.ui.components.DuplicateCleanupDialog
 import com.example.ui.components.JuliusGuidedTourOverlay
@@ -185,6 +189,11 @@ fun FireflyApp(
     onResetReportCardsOrder: () -> Unit = {},
     onCompleteOnboardingTour: () -> Unit = {},
     onResetOnboardingTour: () -> Unit = {},
+    onSelectAiMode: (AiAnalysisMode) -> Unit = {},
+    onSelectAiPrivacyLevel: (AiPrivacyLevel) -> Unit = {},
+    onSaveAiApiConfig: (AiProviderKind, String, String, String) -> Unit = { _, _, _, _ -> },
+    onClearAiApiKey: () -> Unit = {},
+    onReadAiApiKey: () -> String = { "" },
     onConnectGoogleAccount: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
@@ -203,6 +212,7 @@ fun FireflyApp(
     var isTourActive by remember { mutableStateOf(false) }
     var tourStepIndex by remember { mutableIntStateOf(0) }
     var tourDismissedThisSession by remember { mutableStateOf(false) }
+    var showAiAssistantSheet by remember { mutableStateOf(false) }
 
     var showTransactionSheet by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -475,6 +485,10 @@ fun FireflyApp(
                 onScanDuplicates = {
                     coroutineScope.launch { drawerState.close() }
                     viewModel.scanDuplicateTransactions()
+                },
+                onOpenAiAssistant = {
+                    coroutineScope.launch { drawerState.close() }
+                    showAiAssistantSheet = true
                 },
                 onOpenAccounts = {
                     coroutineScope.launch { drawerState.close() }
@@ -797,7 +811,8 @@ fun FireflyApp(
                                         )
                                     )
                                 },
-                                onExportCsv = { launchCsvExport(uiState.reportTransactions) }
+                                onExportCsv = { launchCsvExport(uiState.reportTransactions) },
+                                onOpenAiAssistant = { showAiAssistantSheet = true }
                             )
                         }
 
@@ -1158,6 +1173,20 @@ fun FireflyApp(
                 onConfirmDelete = viewModel::confirmRemoveDuplicates
             )
         }
+    }
+
+    if (showAiAssistantSheet) {
+        AiAssistantSheet(
+            uiState = uiState,
+            appSettings = appSettings,
+            onSelectMode = onSelectAiMode,
+            onSelectPrivacyLevel = onSelectAiPrivacyLevel,
+            onSaveApiConfig = onSaveAiApiConfig,
+            onClearApiKey = onClearAiApiKey,
+            onReadApiKey = onReadAiApiKey,
+            onShowMessage = viewModel::showMessage,
+            onDismiss = { showAiAssistantSheet = false }
+        )
     }
 }
 

@@ -1,6 +1,6 @@
 # Julius — Controle Financeiro Pessoal
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.5.0-D4AF6A?labelColor=0A0C10)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.6.0-D4AF6A?labelColor=0A0C10)
 
 **Julius** é um aplicativo de controle financeiro pessoal feito 100% em **Português do Brasil**, em **Real (`R$`)** e datas no formato **`DD/MM/AAAA`**. Ele reúne um visual elegante nos temas **escuro** (*Obsidiana & Champanhe*) e **claro** (*Porcelana & Champanhe*), funciona mesmo sem internet e pode ser sincronizado em tempo real entre mais de um celular.
 
@@ -75,6 +75,10 @@
 
 ## Destaques e Novidades
 
+- **Análise Financeira com IA (do Seu Jeito)**: acessível na aba **Relatórios** e no **Menu Lateral**, sempre usando o período filtrado (e sem misturar cartões de terceiro), com 3 opções à sua escolha:
+  - **Local (Offline e Grátis)**: diagnóstico imediato no próprio aparelho (taxa de poupança, gastos fora do padrão, comprometimento com fixas/parcelas, previsão de caixa e sugestões de economia), sem internet e sem assinatura.
+  - **Minha IA Favorita (Grátis)**: gera um resumo pronto com prévia antes de enviar, para **compartilhar direto** ou **copiar** para o app de IA que você já usa (*ChatGPT, Gemini, Claude, DeepSeek*, etc.), escolhendo se deseja enviar *somente o resumo* ou *resumo + lançamentos*.
+  - **Conexão Direta (Opcional)**: conecte sua própria chave (incluindo opções com plano gratuito) para receber a análise e fazer perguntas livres dentro do próprio Julius.
 - **Tutorial Guiado de Primeiro Acesso**: na primeira vez que você abre o app, um guia interativo em **6 passos** destaca cada área importante na própria tela (*Menu lateral*, *Economia mensal*, *Botão `+`*, *Minhas Contas*, *Planejar* e *Mais*). Você pode avançar, voltar, pular ou rever quando quiser em **Menu Lateral → Rever tutorial guiado** ou em **Mais → Ajustes**.
 - **Importação Segura de Extratos com Prévia e Progresso**: ao importar arquivos de extrato ou fatura, o Julius mostra uma **pré-visualização** destacando lançamentos já existentes, impede duplicações acidentais e exibe uma **barra de progresso** enquanto salva. Também há a opção **Limpar lançamentos duplicados** nos Ajustes (com prévia antes de apagar).
 - **Relatórios Organizados do Seu Jeito**: arraste cada card na aba **Relatórios** pela alça (`≡`) para escolher a ordem que preferir. A organização fica salva automaticamente, com botão rápido para voltar à ordem padrão.

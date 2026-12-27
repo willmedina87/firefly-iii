@@ -183,6 +183,21 @@ class MainActivity : FragmentActivity() {
                                 onResetOnboardingTour = {
                                     appPreferences.setOnboardingTourCompleted(false)
                                 },
+                                onSelectAiMode = { mode ->
+                                    appPreferences.setAiAnalysisMode(mode)
+                                },
+                                onSelectAiPrivacyLevel = { level ->
+                                    appPreferences.setAiPrivacyLevel(level)
+                                },
+                                onSaveAiApiConfig = { provider, apiKey, model, baseUrl ->
+                                    appPreferences.saveAiApiConfig(provider, apiKey, model, baseUrl)
+                                },
+                                onClearAiApiKey = {
+                                    appPreferences.clearAiApiKey()
+                                },
+                                onReadAiApiKey = {
+                                    appPreferences.getAiApiKey()
+                                },
                                 onConnectGoogleAccount = {
                                     appPreferences.setOfflineOnlyMode(false)
                                 },

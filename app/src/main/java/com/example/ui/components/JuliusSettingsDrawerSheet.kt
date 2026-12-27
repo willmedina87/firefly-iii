@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.Badge
 import androidx.compose.material3.HorizontalDivider
@@ -81,6 +82,7 @@ fun JuliusSettingsDrawerSheet(
     onRestoreJsonBackup: () -> Unit,
     onOpenImportStatement: () -> Unit,
     onScanDuplicates: () -> Unit = {},
+    onOpenAiAssistant: () -> Unit = {},
     onOpenAccounts: () -> Unit,
     onOpenCategories: () -> Unit,
     onOpenRecurrences: () -> Unit,
@@ -284,6 +286,12 @@ fun JuliusSettingsDrawerSheet(
 
             // Configurações e Gestão
             DrawerSectionLabel(text = "Configurações & Gestão")
+            DrawerActionItem(
+                icon = Icons.Outlined.AutoAwesome,
+                label = "Análise com IA",
+                onClick = onOpenAiAssistant,
+                testTag = "drawer_open_ai_assistant"
+            )
             NavigationDrawerItem(
                 icon = { Icon(Icons.Filled.NotificationsActive, contentDescription = null) },
                 label = { Text("Notificações bancárias") },
